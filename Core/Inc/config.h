@@ -1,0 +1,125 @@
+/**
+  *******************************************************************************
+  * @file    config.h
+  * @brief   Configuration file for display screens and features
+  *******************************************************************************
+  */
+
+#ifndef CONFIG_H
+#define CONFIG_H
+
+/* Screen Selection Macros */
+/* Define only ONE of these macros to select the active screen */
+
+// #define ACTIVE_SCREEN_COUNTER       // Counter screen with incrementing number
+#define ACTIVE_SCREEN_HELLO_WORLD    // Hello World screen with different fonts
+// #define ACTIVE_SCREEN_KEYBOARD      // Touch keyboard screen (future)
+//#define ACTIVE_SCREEN_TOUCHGFX_GUI   // TouchGFX Designer generated screens
+
+/* Screen IDs for internal use */
+#define SCREEN_ID_COUNTER      0
+#define SCREEN_ID_HELLO_WORLD  1
+#define SCREEN_ID_KEYBOARD     2
+#define SCREEN_ID_TOUCHGFX_GUI 3  // New TouchGFX Designer screens
+
+/* Current active screen determination */
+#if defined(ACTIVE_SCREEN_COUNTER)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_COUNTER
+    #define CURRENT_SCREEN_NAME  "Counter Screen"
+
+#elif defined(ACTIVE_SCREEN_HELLO_WORLD)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_HELLO_WORLD
+    #define CURRENT_SCREEN_NAME  "Hello World Screen"
+
+#elif defined(ACTIVE_SCREEN_KEYBOARD)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_KEYBOARD
+    #define CURRENT_SCREEN_NAME  "Keyboard Screen"
+
+#elif defined(ACTIVE_SCREEN_TOUCHGFX_GUI)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_TOUCHGFX_GUI
+    #define CURRENT_SCREEN_NAME  "TouchGFX GUI Screens"
+
+#else
+    #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"
+#endif
+
+/* Feature Enable Macros */
+#define ENABLE_COUNTER_UPDATE     1  // Enable counter increment in SysTick
+#define ENABLE_LED_BLINK         1  // Enable LED blinking
+#define ENABLE_PARTIAL_UPDATE    1  // Enable partial screen updates
+
+/* Timing Configuration */
+#define COUNTER_UPDATE_INTERVAL_MS   1000  // Counter update interval (1 second)
+#define LED_BLINK_INTERVAL_MS        500   // LED blink interval (0.5 second)
+
+/* Display Configuration */
+#define DISPLAY_WIDTH   320
+#define DISPLAY_HEIGHT  240
+#define DISPLAY_FORMAT  "RGB565"
+
+/* Font Configuration */
+#define USE_LARGE_FONTS         0  // 0 = 8x16, 1 = 16x22 fonts
+#define FONT_SCALE_X1           1  // Normal size (8x16)
+#define FONT_SCALE_X2           2  // Double size (16x32)
+#define FONT_SCALE_X4           4  // Quadruple size (32x64)
+#define DEFAULT_FONT_COLOR      0x0000  // Black
+#define DEFAULT_BACKGROUND_COLOR 0xFFFF // White
+
+/* Font Spacing Configuration */
+#define FONT_SPACING_X1         1  // Pixels between characters for x1
+#define FONT_SPACING_X2         2  // Pixels between characters for x2
+#define FONT_SPACING_X4         4  // Pixels between characters for x4
+
+/* Display Orientation Configuration */
+/* Define only ONE of these macros to select display orientation */
+
+// #define DISPLAY_ORIENTATION_0        // Normal orientation (0°)
+// #define DISPLAY_ORIENTATION_180      // Rotated 180° (landscape, upside down)
+#define DISPLAY_ORIENTATION_90       // Rotated 90° clockwise (landscape)
+// #define DISPLAY_ORIENTATION_270      // Rotated 270° counterclockwise
+
+/* Orientation IDs for internal use */
+#define ORIENTATION_0       0
+#define ORIENTATION_90      1
+#define ORIENTATION_180     2
+#define ORIENTATION_270     3
+
+/* Current display orientation determination */
+#if defined(DISPLAY_ORIENTATION_0)
+    #define CURRENT_ORIENTATION_ID     ORIENTATION_0
+    #define CURRENT_ORIENTATION_NAME   "Normal (0°)"
+    #define DISPLAY_MADCTL_VALUE       0x48  // BGR, MY=0, MX=0, MV=0
+
+#elif defined(DISPLAY_ORIENTATION_180)
+    #define CURRENT_ORIENTATION_ID     ORIENTATION_180
+    #define CURRENT_ORIENTATION_NAME   "Rotated 180°"
+    #define DISPLAY_MADCTL_VALUE       0x88  // BGR, MY=1, MX=1, MV=0
+
+#elif defined(DISPLAY_ORIENTATION_90)
+    #define CURRENT_ORIENTATION_ID     ORIENTATION_90
+    #define CURRENT_ORIENTATION_NAME   "Rotated 90°"
+    #define DISPLAY_MADCTL_VALUE       0x28  // BGR, MY=0, MX=1, MV=1
+
+#elif defined(DISPLAY_ORIENTATION_270)
+    #define CURRENT_ORIENTATION_ID     ORIENTATION_270
+    #define CURRENT_ORIENTATION_NAME   "Rotated 270°"
+    #define DISPLAY_MADCTL_VALUE       0xE8  // BGR, MY=1, MX=0, MV=1
+
+#else
+    #error "No display orientation defined! Define one of DISPLAY_ORIENTATION_* macros"
+#endif
+
+/* Orientation transformation functions */
+#define ROTATE_X(x, y)   ((CURRENT_ORIENTATION_ID == ORIENTATION_180) ? (DISPLAY_WIDTH - 1 - (x)) : (x))
+
+#define ROTATE_Y(x, y)   ((CURRENT_ORIENTATION_ID == ORIENTATION_180) ? (DISPLAY_HEIGHT - 1 - (y)) : (y))
+
+/* Debug Configuration */
+#define ENABLE_DEBUG_PRINTS     0  // Enable debug prints (if UART available)
+#define ENABLE_PERFORMANCE_MONITORING 0  // Enable performance monitoring
+
+/* SPI Buffering Configuration */
+#define SPI_BUFFER_SIZE         1024 //4096  // SPI buffer size in bytes (2048, 4096, 8192)
+#define SPI_BUFFER_AUTO_FLUSH_THRESHOLD  512  // Bytes left before auto-flush (64 = 90% of 4096)
+
+#endif /* CONFIG_H */
