@@ -29,6 +29,13 @@
 #include "lvgl_port.h"
 #include "ili9341.h"
 #include <stdio.h>  // For sprintf in clock
+#include <string.h> // For strlen
+#include "keyboard_screen.h"
+#include "touchscreen.h"
+#include "lvgl_touchscreen.h"
+#include "test_touchscreen_screen.h"
+#include "touchscreen_calibration_screen.h"
+#include "config.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -101,12 +108,32 @@ int main(void)
   ILI9341_Init();
   SPI_BufferInit();
 
+  // Initialize touchscreen
+  Touchscreen_Init();
+
   // Initialize LVGL
   lvgl_init();
 
+  // Initialize LVGL touchscreen driver
+  lvgl_touchscreen_init();
 
-  // Create clock screen
+  // Create screen based on configuration
+#if CURRENT_SCREEN_ID == SCREEN_ID_HELLO_WORLD
+  create_hello_world_screen();
+#elif CURRENT_SCREEN_ID == SCREEN_ID_KEYBOARD
+  create_keyboard_screen();
+#elif CURRENT_SCREEN_ID == SCREEN_ID_TEST_TOUCHSCREEN
+  create_test_touchscreen_screen();
+#elif CURRENT_SCREEN_ID == SCREEN_ID_TOUCHSCREEN_CALIBRATION
+  create_touchscreen_calibration_screen();
+#else
   create_clock_screen();
+#endif
+
+char uart_buf_1[64];
+sprintf(uart_buf_1, "Hello_UART\r\nActive Screen: %s (ID: %d)\r\n", CURRENT_SCREEN_NAME, CURRENT_SCREEN_ID);
+HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -116,13 +143,43 @@ int main(void)
     /* Handle LVGL tasks */
     lv_timer_handler();
 
-        // Тест цветов - рисуем постоянно поверх часов  BRG 
+    // Touchscreen testing - LED по T_IRQ (PB9)
+    // T_IRQ низкий = касание (инвертированная логика)
+    if (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_9) == GPIO_PIN_RESET) {
+      // Turn LED ON when T_IRQ is LOW (touch detected)
+      HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+
+      // Чтение всех данных: координаты + давление + тип нажатия
+      int32_t x, y;
+      uint16_t pressure;
+      uint8_t touch_type;
+      uint16_t x_raw = 0, y_raw = 0;
+
+      // Получаем сырые и калиброванные координаты + давление
+      Touchscreen_TestReadRaw(&x_raw, &y_raw);
+
+      if (Touchscreen_ReadAllData(&x, &y, &pressure, &touch_type)) {
+        // Draw point on screen
+        ILI9341_WritePixelRotated(x, y, 0xF800);  // Red point
+
+        // Send coordinates + pressure via UART
+        char uart_buf[128];
+        sprintf(uart_buf, "RAW: X=%u, Y=%u | CAL: X=%ld, Y=%ld | PRESS=%u\r\n",
+                x_raw, y_raw, x, y, pressure);
+        HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+      }
+    } else {
+      // Turn LED OFF when T_IRQ is HIGH (no touch)
+      HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
+    }
+
+    // Тест цветов - рисуем постоянно поверх часов  BRG
     ILI9341_WritePixelRotated(10, 10, 0x07E0);    // Красный
     ILI9341_WritePixelRotated(20, 10, 0xF800);    // Синий
     ILI9341_WritePixelRotated(30, 10, 0x001F);    // Зелёный
-    ILI9341_WritePixelRotated(40, 10, 0xFFE0); 
-    ILI9341_WritePixelRotated(50, 10, 0x07FF); 
-    ILI9341_WritePixelRotated(60, 10, 0xFFFF); 
+    ILI9341_WritePixelRotated(40, 10, 0xFFE0);
+    ILI9341_WritePixelRotated(50, 10, 0x07FF);
+    ILI9341_WritePixelRotated(60, 10, 0xFFFF);
     /* Small delay to prevent 100% CPU usage */
     HAL_Delay(5);
 

@@ -35,3 +35,14 @@ Pinouts
 2. GND
 1. VCC
 
+
+### UART для отладки
+- TX: PA9
+- RX: PA10
+
+### USB CDC
+- DM: PA11
+- DP: PA12
+
+### Светодиод
+- LED: PC13

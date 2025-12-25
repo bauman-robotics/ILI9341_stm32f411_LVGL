@@ -12,15 +12,19 @@
 /* Define only ONE of these macros to select the active screen */
 
 // #define ACTIVE_SCREEN_COUNTER       // Counter screen with incrementing number
-#define ACTIVE_SCREEN_HELLO_WORLD    // Hello World screen with different fonts
-// #define ACTIVE_SCREEN_KEYBOARD      // Touch keyboard screen (future)
+// #define ACTIVE_SCREEN_HELLO_WORLD    // Hello World screen with different fonts
+// #define ACTIVE_SCREEN_KEYBOARD      // Touch keyboard screen
 //#define ACTIVE_SCREEN_TOUCHGFX_GUI   // TouchGFX Designer generated screens
+// #define ACTIVE_SCREEN_TEST_TOUCHSCREEN  // Test touchscreen screen
+#define ACTIVE_SCREEN_TOUCHSCREEN_CALIBRATION  // Touchscreen calibration screen
 
 /* Screen IDs for internal use */
 #define SCREEN_ID_COUNTER      0
 #define SCREEN_ID_HELLO_WORLD  1
 #define SCREEN_ID_KEYBOARD     2
 #define SCREEN_ID_TOUCHGFX_GUI 3  // New TouchGFX Designer screens
+#define SCREEN_ID_TEST_TOUCHSCREEN 4  // Test touchscreen screen
+#define SCREEN_ID_TOUCHSCREEN_CALIBRATION 5  // Touchscreen calibration screen
 
 /* Current active screen determination */
 #if defined(ACTIVE_SCREEN_COUNTER)
@@ -38,6 +42,14 @@
 #elif defined(ACTIVE_SCREEN_TOUCHGFX_GUI)
     #define CURRENT_SCREEN_ID    SCREEN_ID_TOUCHGFX_GUI
     #define CURRENT_SCREEN_NAME  "TouchGFX GUI Screens"
+
+#elif defined(ACTIVE_SCREEN_TEST_TOUCHSCREEN)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_TEST_TOUCHSCREEN
+    #define CURRENT_SCREEN_NAME  "Test Touchscreen Screen"
+
+#elif defined(ACTIVE_SCREEN_TOUCHSCREEN_CALIBRATION)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_TOUCHSCREEN_CALIBRATION
+    #define CURRENT_SCREEN_NAME  "Touchscreen Calibration Screen"
 
 #else
     #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"
@@ -73,10 +85,10 @@
 /* Display Orientation Configuration */
 /* Define only ONE of these macros to select display orientation */
 
-// #define DISPLAY_ORIENTATION_0        // Normal orientation (0°)
+//#define DISPLAY_ORIENTATION_0        // Normal orientation (0°)
 // #define DISPLAY_ORIENTATION_180      // Rotated 180° (landscape, upside down)
 #define DISPLAY_ORIENTATION_90       // Rotated 90° clockwise (landscape)
-// #define DISPLAY_ORIENTATION_270      // Rotated 270° counterclockwise
+//#define DISPLAY_ORIENTATION_270      // Rotated 270° counterclockwise
 
 /* Orientation IDs for internal use */
 #define ORIENTATION_0       0
@@ -117,6 +129,10 @@
 /* Debug Configuration */
 #define ENABLE_DEBUG_PRINTS     0  // Enable debug prints (if UART available)
 #define ENABLE_PERFORMANCE_MONITORING 0  // Enable performance monitoring
+
+// Touchscreen debug logging
+#define TOUCHSCREEN_DEBUG_SPI  1  // Enable detailed SPI transaction logging
+#define TOUCHSCREEN_DEBUG_RAW  1  // Enable raw/calibrated coordinates logging
 
 /* SPI Buffering Configuration */
 #define SPI_BUFFER_SIZE         1024 //4096  // SPI buffer size in bytes (2048, 4096, 8192)

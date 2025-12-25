@@ -40,3 +40,6 @@ _lv_cache_*
 
 # STM32CubeMX backup
 *_backup.ioc
+
+
+examples/
