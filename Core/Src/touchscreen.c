@@ -95,16 +95,15 @@ uint8_t Touchscreen_ReadXY(int32_t *x, int32_t *y) {
     uint16_t x_raw = Touchscreen_ReadADC(CMD_X_READ);
     uint16_t y_raw = Touchscreen_ReadADC(CMD_Y_READ);
 
-    // Простое линейное преобразование (для тестирования)
-    // X: raw 100-1900 -> screen 0-319
+    // Калибровка для touchscreen с началом координат в правом нижнем углу
+    // Левый верхний угол дисплея (0,0) соответствует максимальным значениям touchscreen
     if (x_raw < X_MIN) x_raw = X_MIN;
     if (x_raw > X_MAX) x_raw = X_MAX;
-    *x = (int32_t)((x_raw - X_MIN) * DISPLAY_WIDTH / (X_MAX - X_MIN));
+    *x = DISPLAY_WIDTH - 1 - (int32_t)((x_raw - X_MIN) * DISPLAY_WIDTH / (X_MAX - X_MIN));
 
-    // Y: raw 100-1900 -> screen 0-239
     if (y_raw < Y_MIN) y_raw = Y_MIN;
     if (y_raw > Y_MAX) y_raw = Y_MAX;
-    *y = (int32_t)((y_raw - Y_MIN) * DISPLAY_HEIGHT / (Y_MAX - Y_MIN));
+    *y = DISPLAY_HEIGHT - 1 - (int32_t)((y_raw - Y_MIN) * DISPLAY_HEIGHT / (Y_MAX - Y_MIN));
 
     // Ограничение диапазона
     if (*x < 0) *x = 0;

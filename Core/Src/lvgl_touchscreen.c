@@ -21,16 +21,17 @@ void lvgl_touchscreen_read(lv_indev_t *indev, lv_indev_data_t *data) {
 
     // Читаем координаты из touchscreen драйвера
     if (Touchscreen_ReadXY(&x, &y)) {
-        // Касание обнаружено - инвертируем координаты (touchscreen перевернут)
-        data->point.x = 319 - x;  // Инвертируем X (320px ширина)
-        data->point.y = 239 - y;  // Инвертируем Y (240px высота)
+        // Касание обнаружено - touchscreen имеет начало в правом нижнем углу
+        // Коррекция для дисплея с началом в левом верхнем углу
+        data->point.x = 319 - x;  // Инвертируем X
+        data->point.y = 239 - y;  // Инвертируем Y
         data->state = LV_INDEV_STATE_PRESSED;
 
         // Debug log for LVGL touchscreen
         static int counter = 0;
         if (counter++ % 10 == 0) {  // Log every 10th event to avoid spam
             char buf[64];
-            sprintf(buf, "[LVGL_TS] X=%ld Y=%ld (inverted from %ld,%ld)\r\n", data->point.x, data->point.y, x, y);
+            sprintf(buf, "[LVGL_TS] X=%ld Y=%ld (corrected from %ld,%ld)\r\n", data->point.x, data->point.y, x, y);
             HAL_UART_Transmit(&huart1, (uint8_t*)buf, strlen(buf), 10);
         }
     } else {

@@ -22,9 +22,8 @@
 #define SCREEN_ID_COUNTER      0
 #define SCREEN_ID_HELLO_WORLD  1
 #define SCREEN_ID_KEYBOARD     2
-#define SCREEN_ID_TOUCHGFX_GUI 3  // New TouchGFX Designer screens
-#define SCREEN_ID_TEST_TOUCHSCREEN 4  // Test touchscreen screen
-#define SCREEN_ID_TOUCHSCREEN_CALIBRATION 5  // Touchscreen calibration screen
+#define SCREEN_ID_TEST_TOUCHSCREEN 3  // Test touchscreen screen
+#define SCREEN_ID_TOUCHSCREEN_CALIBRATION 4  // Touchscreen calibration screen
 
 /* Current active screen determination */
 #if defined(ACTIVE_SCREEN_COUNTER)

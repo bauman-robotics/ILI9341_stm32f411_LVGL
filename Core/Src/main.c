@@ -36,6 +36,9 @@
 #include "test_touchscreen_screen.h"
 #include "touchscreen_calibration_screen.h"
 #include "config.h"
+
+// Include touchscreen calibration config for dot size and colors
+#include "touchscreen_calibration_screen.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -159,8 +162,22 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
       Touchscreen_TestReadRaw(&x_raw, &y_raw);
 
       if (Touchscreen_ReadAllData(&x, &y, &pressure, &touch_type)) {
-        // Draw point on screen
-        ILI9341_WritePixelRotated(x, y, 0xF800);  // Red point
+        // Draw point on screen using configured size and color (BRG stored, RGB565 format)
+        uint16_t dot_color = ((CALIBRATION_DOT_COLOR_B & 0x1F) << 11) |  // Blue to RRRRR (BRG order)
+                           ((CALIBRATION_DOT_COLOR_R & 0x3F) << 5) |   // Red to GGGGGG
+                           (CALIBRATION_DOT_COLOR_G & 0x1F);            // Green to BBBBB
+
+        // Draw dot as square with configured size
+        for (int dy = 0; dy < CALIBRATION_CURRENT_DOT_SIZE; dy++) {
+          for (int dx = 0; dx < CALIBRATION_CURRENT_DOT_SIZE; dx++) {
+            int draw_x = x + dx - CALIBRATION_CURRENT_DOT_SIZE/2;
+            int draw_y = y + dy - CALIBRATION_CURRENT_DOT_SIZE/2;
+            if (draw_x >= 0 && draw_x < DISPLAY_WIDTH &&
+                draw_y >= 0 && draw_y < DISPLAY_HEIGHT) {
+              ILI9341_WritePixelRotated(draw_x, draw_y, dot_color);
+            }
+          }
+        }
 
         // Send coordinates + pressure via UART
         char uart_buf[128];
