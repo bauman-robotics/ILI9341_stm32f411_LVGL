@@ -17,6 +17,9 @@
  * Раз в секунду печатает по UART1, раз в 3 с инвалидирует весь экран,
  * чтобы получить замер полного кадра.
  * ========================================================================== */
+/* 1 = не отправлять данные в панель (замер чистого рендера), 0 = как есть */
+#define PERF_NULL_FLUSH 0
+
 static uint32_t p_us_now(void)
 {
     return DWT->CYCCNT / (SystemCoreClock / 1000000U);
@@ -26,12 +29,17 @@ static volatile uint32_t st_xfer_us;     // суммарное время пер
 static volatile uint32_t st_px;          // пикселей передано
 static volatile uint32_t st_cnt;         // вызовов flush
 static volatile uint32_t st_xfer_start;  // начало текущей передачи, мкс
+static volatile uint32_t st_fallback;    // сколько раз DMA не стартовал (HAL_BUSY)
 static volatile uint32_t st_flush_px;    // пикселей в текущей передаче
 
 static volatile uint8_t  test_run;       // идёт замер полного кадра
 static volatile uint32_t test_start_us;
 static volatile uint32_t test_px;
 static volatile uint32_t last_repaint_ms = 0xFFFFFFFFu;
+static volatile uint32_t test_first_flush_us;   // момент старта первой полосы
+static volatile uint32_t last_latency_ms;       // инвалидация -> первая полоса
+static volatile uint32_t last_active_ms;        // первая полоса -> последний байт
+static uint8_t           db_flag;               // двойная буферизация включена?
 
 void lvgl_perf_init(void)
 {
@@ -51,7 +59,12 @@ static void perf_xfer_done(void)
     if (test_run) {
         test_px += st_flush_px;
         if (test_px >= (uint32_t)DISPLAY_WIDTH * DISPLAY_HEIGHT) {
-            last_repaint_ms = (p_us_now() - test_start_us) / 1000U;
+            uint32_t now_us = p_us_now();
+            last_repaint_ms = (now_us - test_start_us) / 1000U;
+            last_latency_ms = test_first_flush_us ?
+                              (test_first_flush_us - test_start_us) / 1000U : 0;
+            last_active_ms = test_first_flush_us ?
+                             (now_us - test_first_flush_us) / 1000U : 0;
             test_run = 0;
         }
     }
@@ -62,14 +75,6 @@ void lvgl_perf_tick(void)
     static uint32_t last_ms, last_test_ms;
     uint32_t now = HAL_GetTick();
 
-    if (!test_run && (now - last_test_ms) >= 3000U) {
-        last_test_ms = now;
-        test_px = 0;
-        test_start_us = p_us_now();
-        test_run = 1;
-        lv_obj_invalidate(lv_screen_active());   /* принудительно весь экран */
-    }
-
     if ((now - last_ms) >= 1000U) {
         last_ms = now;
         uint32_t xus = st_xfer_us, px = st_px, cnt = st_cnt;
@@ -78,16 +83,31 @@ void lvgl_perf_tick(void)
         uint32_t mb100 = xus ? (uint32_t)(((uint64_t)px * 200ULL) / xus) : 0;
         char b[144];
         int n = snprintf(b, sizeof(b),
-                         "[PERF] flush/s=%lu xfer_avg=%luus px/s=%lu MB/s=%lu.%02lu repaint=%lums\r\n",
+                         "[PERF] flush/s=%lu xfer_avg=%luus px/s=%lu MB/s=%lu.%02lu "
+                         "repaint=%lums lat=%lums act=%lums db=%u fb=%lu\r\n",
                          (unsigned long)cnt,
                          (unsigned long)(cnt ? xus / cnt : 0),
                          (unsigned long)px,
                          (unsigned long)(mb100 / 100),
                          (unsigned long)(mb100 % 100),
-                         (unsigned long)last_repaint_ms);
+                         (unsigned long)last_repaint_ms,
+                         (unsigned long)last_latency_ms,
+                         (unsigned long)last_active_ms,
+                         (unsigned)db_flag,
+                         (unsigned long)st_fallback);
         if (n > 0) {
             HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
         }
+    }
+
+    /* тест запускаем ПОСЛЕ печати: UART блокирующий и иначе попадёт в замер */
+    if (!test_run && (now - last_test_ms) >= 3000U) {
+        last_test_ms = now;
+        test_px = 0;
+        test_first_flush_us = 0;
+        test_start_us = p_us_now();
+        test_run = 1;
+        lv_obj_invalidate(lv_screen_active());
     }
 }
 
@@ -118,6 +138,18 @@ static void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px
     uint32_t width = area->x2 - area->x1 + 1;
     uint32_t height = area->y2 - area->y1 + 1;
 
+    uint32_t total_pixels = width * height;
+    st_flush_px = total_pixels;
+    st_xfer_start = p_us_now();
+    if (test_run && test_first_flush_us == 0) test_first_flush_us = st_xfer_start;
+
+#if PERF_NULL_FLUSH
+    /* экспериментальный режим: панель не трогаем, меряем только рендер */
+    (void)px_map;
+    perf_xfer_done();
+    lv_display_flush_ready(disp);
+    return;
+#else
     // Set display window
     ILI9341_SetWindow(area->x1, area->y1, area->x2, area->y2);
 
@@ -126,19 +158,18 @@ static void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px
     HAL_GPIO_WritePin(DC_GPIO_Port, DC_Pin, GPIO_PIN_SET);  // DC_H()
 
     // Send pixel data via SPI: DMA, CPU в это время рендерит следующую полосу
-    uint32_t total_pixels = width * height;
-    st_flush_px = total_pixels;
-    st_xfer_start = p_us_now();
     flush_disp = disp;
     flush_active = 1;
 
     if (HAL_SPI_Transmit_DMA(&hspi1, px_map, total_pixels * 2) != HAL_OK) {
         /* не смогли начать DMA — откат на блокирующую передачу */
+        st_fallback++;
         HAL_SPI_Transmit(&hspi1, px_map, total_pixels * 2, HAL_MAX_DELAY);
         flush_active = 0;
         perf_xfer_done();
         lv_display_flush_ready(disp);
     }
+#endif /* PERF_NULL_FLUSH */
 }
 
 /* Вызывается из HAL_SPI_TxCpltCallback (ili9341.c), когда полоса ушла в панель. */
@@ -161,6 +192,7 @@ void lvgl_init(void) {
 
     // Set display buffers (double buffering)
     lv_display_set_buffers(disp, disp_buf1, disp_buf2, sizeof(disp_buf1), LV_DISPLAY_RENDER_MODE_PARTIAL);
+    db_flag = lv_display_is_double_buffered(disp) ? 1 : 0;
 }
 
 // Global variables for clock
@@ -251,7 +283,9 @@ void create_clock_screen(void) {
     lv_obj_set_size(clock_label, CLOCK_WIDTH, CLOCK_HEIGHT);
 
     // Apply scaling from configuration
-    clock_set_scale(clock_label, CLOCK_SCALE_FACTOR);
+    /* scale=256 == 1.0: LVGL ведёт такой объект как отдельный слой
+     * (медленный путь). Применяем только если масштаб реальный. */
+    if (CLOCK_SCALE_FACTOR != 256) clock_set_scale(clock_label, CLOCK_SCALE_FACTOR);
 
     // Initialize time from configuration
     hours = CLOCK_START_TIME_HOURS;

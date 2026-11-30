@@ -22,7 +22,7 @@ TARGET = LGVL_STM32F411
 # debug build?
 DEBUG = 1
 # optimization
-OPT = -Og
+OPT = -O2
 
 
 #######################################
