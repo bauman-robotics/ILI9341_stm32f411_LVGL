@@ -395,14 +395,15 @@ void LCD_IO_WriteMultipleData(uint8_t *pData, uint32_t Size)
 	//HAL_SPI_Transmit_DMA(&hspi1, (uint8_t*)pData, Size );
 	while(spiDmaTransferComplete == 0);
 }
+/* Слабая заглушка: драйвер дисплея не зависит от LVGL. Если lvgl_port.c
+ * слинкован, его сильное определение перекроет эту. */
+__attribute__((weak)) void lvgl_dma_tx_complete(void) { }
+
 void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
 {
 	if (hspi->Instance == SPI1) {
 		spiDmaTransferComplete = 1;
-		// DisplayDriver_TransferCompleteCallback();  // Commented out - not needed for LVGL
-
-		// TouchGFX partial framebuffer: notify framework that transfer is complete
-		// touchgfx_startNewTransfer();  // Commented out - not needed for LVGL
+		lvgl_dma_tx_complete();   // сообщаем LVGL, что полоса ушла в панель
 	}
 }
 

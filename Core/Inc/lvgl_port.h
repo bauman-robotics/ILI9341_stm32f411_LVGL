@@ -17,6 +17,14 @@ extern "C" {
 void lvgl_init(void);
 void lvgl_tick_inc(uint32_t tick_period_ms);
 void create_hello_world_screen(void);
+void create_clock_screen(void);
+/* профилирование перерисовки: счётчики + печать по UART1 раз в секунду */
+void lvgl_perf_init(void);
+void lvgl_perf_tick(void);
+/* 1, пока полоса кадра уходит по SPI по DMA (прямые записи в панель запрещены) */
+uint8_t lvgl_flush_busy(void);
+/* вызывается из HAL_SPI_TxCpltCallback: сообщает LVGL, что полоса отправлена */
+void lvgl_dma_tx_complete(void);
 
 #ifdef __cplusplus
 }

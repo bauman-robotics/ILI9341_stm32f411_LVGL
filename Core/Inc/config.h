@@ -16,7 +16,8 @@
 // #define ACTIVE_SCREEN_KEYBOARD      // Touch keyboard screen
 //#define ACTIVE_SCREEN_TOUCHGFX_GUI   // TouchGFX Designer generated screens
 // #define ACTIVE_SCREEN_TEST_TOUCHSCREEN  // Test touchscreen screen
-#define ACTIVE_SCREEN_TOUCHSCREEN_CALIBRATION  // Touchscreen calibration screen
+// #define ACTIVE_SCREEN_TOUCHSCREEN_CALIBRATION  // Touchscreen calibration screen
+#define ACTIVE_SCREEN_CLOCK         // Digital clock screen (create_clock_screen)
 
 /* Screen IDs for internal use */
 #define SCREEN_ID_COUNTER      0
@@ -24,6 +25,7 @@
 #define SCREEN_ID_KEYBOARD     2
 #define SCREEN_ID_TEST_TOUCHSCREEN 3  // Test touchscreen screen
 #define SCREEN_ID_TOUCHSCREEN_CALIBRATION 4  // Touchscreen calibration screen
+#define SCREEN_ID_CLOCK        5  // Digital clock screen
 
 /* Current active screen determination */
 #if defined(ACTIVE_SCREEN_COUNTER)
@@ -49,6 +51,10 @@
 #elif defined(ACTIVE_SCREEN_TOUCHSCREEN_CALIBRATION)
     #define CURRENT_SCREEN_ID    SCREEN_ID_TOUCHSCREEN_CALIBRATION
     #define CURRENT_SCREEN_NAME  "Touchscreen Calibration Screen"
+
+#elif defined(ACTIVE_SCREEN_CLOCK)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_CLOCK
+    #define CURRENT_SCREEN_NAME  "Clock Screen"
 
 #else
     #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"

@@ -10,11 +10,103 @@
 #include "spi.h"  // For hspi1
 #include <stdio.h>  // For sprintf
 #include "config_clock.h"  // Clock configuration
+#include "usart.h"         // huart1 — телеметрия производительности
+
+/* ==========================================================================
+ * Профилирование перерисовки: DWT->CYCCNT (96 тактов на микросекунду).
+ * Раз в секунду печатает по UART1, раз в 3 с инвалидирует весь экран,
+ * чтобы получить замер полного кадра.
+ * ========================================================================== */
+static uint32_t p_us_now(void)
+{
+    return DWT->CYCCNT / (SystemCoreClock / 1000000U);
+}
+
+static volatile uint32_t st_xfer_us;     // суммарное время передач, мкс
+static volatile uint32_t st_px;          // пикселей передано
+static volatile uint32_t st_cnt;         // вызовов flush
+static volatile uint32_t st_xfer_start;  // начало текущей передачи, мкс
+static volatile uint32_t st_flush_px;    // пикселей в текущей передаче
+
+static volatile uint8_t  test_run;       // идёт замер полного кадра
+static volatile uint32_t test_start_us;
+static volatile uint32_t test_px;
+static volatile uint32_t last_repaint_ms = 0xFFFFFFFFu;
+
+void lvgl_perf_init(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CYCCNT = 0;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+}
+
+/* Вызывается, когда полоса реально ушла в панель. */
+static void perf_xfer_done(void)
+{
+    uint32_t dt = p_us_now() - st_xfer_start;
+    st_xfer_us += dt;
+    st_px += st_flush_px;
+    st_cnt++;
+
+    if (test_run) {
+        test_px += st_flush_px;
+        if (test_px >= (uint32_t)DISPLAY_WIDTH * DISPLAY_HEIGHT) {
+            last_repaint_ms = (p_us_now() - test_start_us) / 1000U;
+            test_run = 0;
+        }
+    }
+}
+
+void lvgl_perf_tick(void)
+{
+    static uint32_t last_ms, last_test_ms;
+    uint32_t now = HAL_GetTick();
+
+    if (!test_run && (now - last_test_ms) >= 3000U) {
+        last_test_ms = now;
+        test_px = 0;
+        test_start_us = p_us_now();
+        test_run = 1;
+        lv_obj_invalidate(lv_screen_active());   /* принудительно весь экран */
+    }
+
+    if ((now - last_ms) >= 1000U) {
+        last_ms = now;
+        uint32_t xus = st_xfer_us, px = st_px, cnt = st_cnt;
+        st_xfer_us = 0; st_px = 0; st_cnt = 0;
+
+        uint32_t mb100 = xus ? (uint32_t)(((uint64_t)px * 200ULL) / xus) : 0;
+        char b[144];
+        int n = snprintf(b, sizeof(b),
+                         "[PERF] flush/s=%lu xfer_avg=%luus px/s=%lu MB/s=%lu.%02lu repaint=%lums\r\n",
+                         (unsigned long)cnt,
+                         (unsigned long)(cnt ? xus / cnt : 0),
+                         (unsigned long)px,
+                         (unsigned long)(mb100 / 100),
+                         (unsigned long)(mb100 % 100),
+                         (unsigned long)last_repaint_ms);
+        if (n > 0) {
+            HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        }
+    }
+}
 
 // Display buffers for LVGL
-#define DISP_BUF_SIZE (DISPLAY_WIDTH * 20)  // 20 lines buffer
-static lv_color_t disp_buf1[DISP_BUF_SIZE];
-static lv_color_t disp_buf2[DISP_BUF_SIZE];
+// Полоса 30 строк, RGB565 — ровно 2 байта на пиксель (раньше был lv_color_t:
+// в v9 это 3 байта, из-за чего sizeof буфера давал не то, что ожидалось)
+#define DISP_BUF_SIZE (DISPLAY_WIDTH * 30)
+static uint8_t disp_buf1[DISP_BUF_SIZE * 2];
+static uint8_t disp_buf2[DISP_BUF_SIZE * 2];
+
+static volatile uint8_t flush_active = 0;   // идёт DMA-передача полосы
+static lv_display_t    *flush_disp = NULL;
+
+/* Занят ли SPI1 передачей кадра: прямой доступ к панели в это время
+ * испортит поток, поэтому такие записи надо пропускать. */
+uint8_t lvgl_flush_busy(void)
+{
+    return flush_active;
+}
 
 // Tick increment function (called from TIM interrupt)
 void lvgl_tick_inc(uint32_t tick_period_ms) {
@@ -33,12 +125,29 @@ static void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px
     LCD_WR_REG(0x2C);  // Memory write command
     HAL_GPIO_WritePin(DC_GPIO_Port, DC_Pin, GPIO_PIN_SET);  // DC_H()
 
-    // Send pixel data via SPI
+    // Send pixel data via SPI: DMA, CPU в это время рендерит следующую полосу
     uint32_t total_pixels = width * height;
-    HAL_SPI_Transmit(&hspi1, px_map, total_pixels * 2, HAL_MAX_DELAY);
+    st_flush_px = total_pixels;
+    st_xfer_start = p_us_now();
+    flush_disp = disp;
+    flush_active = 1;
 
-    // Notify LVGL that flushing is done
-    lv_display_flush_ready(disp);
+    if (HAL_SPI_Transmit_DMA(&hspi1, px_map, total_pixels * 2) != HAL_OK) {
+        /* не смогли начать DMA — откат на блокирующую передачу */
+        HAL_SPI_Transmit(&hspi1, px_map, total_pixels * 2, HAL_MAX_DELAY);
+        flush_active = 0;
+        perf_xfer_done();
+        lv_display_flush_ready(disp);
+    }
+}
+
+/* Вызывается из HAL_SPI_TxCpltCallback (ili9341.c), когда полоса ушла в панель. */
+void lvgl_dma_tx_complete(void)
+{
+    if (!flush_active) return;
+    flush_active = 0;
+    perf_xfer_done();
+    if (flush_disp) lv_display_flush_ready(flush_disp);
 }
 
 // Initialize LVGL

@@ -116,6 +116,7 @@ int main(void)
 
   // Initialize LVGL
   lvgl_init();
+  lvgl_perf_init();   // счётчики перерисовки (DWT->CYCCNT)
 
   // Initialize LVGL touchscreen driver
   lvgl_touchscreen_init();
@@ -167,14 +168,17 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
                            ((CALIBRATION_DOT_COLOR_R & 0x3F) << 5) |   // Red to GGGGGG
                            (CALIBRATION_DOT_COLOR_G & 0x1F);            // Green to BBBBB
 
-        // Draw dot as square with configured size
-        for (int dy = 0; dy < CALIBRATION_CURRENT_DOT_SIZE; dy++) {
-          for (int dx = 0; dx < CALIBRATION_CURRENT_DOT_SIZE; dx++) {
-            int draw_x = x + dx - CALIBRATION_CURRENT_DOT_SIZE/2;
-            int draw_y = y + dy - CALIBRATION_CURRENT_DOT_SIZE/2;
-            if (draw_x >= 0 && draw_x < DISPLAY_WIDTH &&
-                draw_y >= 0 && draw_y < DISPLAY_HEIGHT) {
-              ILI9341_WritePixelRotated(draw_x, draw_y, dot_color);
+        // Прямая запись в панель допустима только когда SPI1 свободен:
+        // во время DMA-передачи полосы кадра она испортила бы поток.
+        if (!lvgl_flush_busy()) {
+          for (int dy = 0; dy < CALIBRATION_CURRENT_DOT_SIZE; dy++) {
+            for (int dx = 0; dx < CALIBRATION_CURRENT_DOT_SIZE; dx++) {
+              int draw_x = x + dx - CALIBRATION_CURRENT_DOT_SIZE/2;
+              int draw_y = y + dy - CALIBRATION_CURRENT_DOT_SIZE/2;
+              if (draw_x >= 0 && draw_x < DISPLAY_WIDTH &&
+                  draw_y >= 0 && draw_y < DISPLAY_HEIGHT) {
+                ILI9341_WritePixelRotated(draw_x, draw_y, dot_color);
+              }
             }
           }
         }
@@ -190,15 +194,12 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
       HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
     }
 
-    // Тест цветов - рисуем постоянно поверх часов  BRG
-    ILI9341_WritePixelRotated(10, 10, 0x07E0);    // Красный
-    ILI9341_WritePixelRotated(20, 10, 0xF800);    // Синий
-    ILI9341_WritePixelRotated(30, 10, 0x001F);    // Зелёный
-    ILI9341_WritePixelRotated(40, 10, 0xFFE0);
-    ILI9341_WritePixelRotated(50, 10, 0x07FF);
-    ILI9341_WritePixelRotated(60, 10, 0xFFFF);
-    /* Small delay to prevent 100% CPU usage */
-    HAL_Delay(5);
+    lvgl_perf_tick();   // телеметрия раз в секунду + замер полного кадра
+    /* 1 мс вместо прежних 5: замер показал, что полный кадр при 1 мс — 38 мс,
+     * а без паузы вовсе 43 мс (LVGL успевает лишний раз зайти в refresh).
+     * Тестовые цветные пиксели убраны — они писали в SPI1 каждые 5 мс
+     * и мешали DMA-передаче кадров. */
+    HAL_Delay(1);
 
     /* USER CODE END WHILE */
 
