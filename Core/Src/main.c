@@ -35,6 +35,7 @@
 #include "lvgl_touchscreen.h"
 #include "test_touchscreen_screen.h"
 #include "touchscreen_calibration_screen.h"
+#include "color_test_screen.h"
 #include "config.h"
 
 // Include touchscreen calibration config for dot size and colors
@@ -130,6 +131,9 @@ int main(void)
   create_test_touchscreen_screen();
 #elif CURRENT_SCREEN_ID == SCREEN_ID_TOUCHSCREEN_CALIBRATION
   create_touchscreen_calibration_screen();
+#elif CURRENT_SCREEN_ID == SCREEN_ID_COLOR_TEST
+  create_color_test_screen();
+  color_test_report();
 #else
   create_clock_screen();
 #endif
@@ -163,10 +167,10 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
       Touchscreen_TestReadRaw(&x_raw, &y_raw);
 
       if (Touchscreen_ReadAllData(&x, &y, &pressure, &touch_type)) {
-        // Draw point on screen using configured size and color (BRG stored, RGB565 format)
-        uint16_t dot_color = ((CALIBRATION_DOT_COLOR_B & 0x1F) << 11) |  // Blue to RRRRR (BRG order)
-                           ((CALIBRATION_DOT_COLOR_R & 0x3F) << 5) |   // Red to GGGGGG
-                           (CALIBRATION_DOT_COLOR_G & 0x1F);            // Green to BBBBB
+        // Обычный RGB565: байтовый порядок и BGR больше не требуют костылей
+        uint16_t dot_color = (uint16_t)(((CALIBRATION_DOT_COLOR_R & 0xF8) << 8) |
+                                        ((CALIBRATION_DOT_COLOR_G & 0xFC) << 3) |
+                                        ((CALIBRATION_DOT_COLOR_B & 0xF8) >> 3));
 
         // Прямая запись в панель допустима только когда SPI1 свободен:
         // во время DMA-передачи полосы кадра она испортила бы поток.

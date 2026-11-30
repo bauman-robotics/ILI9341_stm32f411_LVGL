@@ -12,6 +12,11 @@
 #include "config_clock.h"  // Clock configuration
 #include "usart.h"         // huart1 — телеметрия производительности
 
+/* LVGL отдаёт RGB565 младшим байтом вперёд, панель по SPI ждёт старший первым.
+ * Проверено экраном-тестом (8 эталонных цветов): без этой перестановки
+ * красный показывался синим и т.д. */
+extern void lv_draw_sw_rgb565_swap(void *buf, uint32_t buf_size_px);
+
 /* ==========================================================================
  * Профилирование перерисовки: DWT->CYCCNT (96 тактов на микросекунду).
  * Раз в секунду печатает по UART1, раз в 3 с инвалидирует весь экран,
@@ -39,6 +44,7 @@ static volatile uint32_t last_repaint_ms = 0xFFFFFFFFu;
 static volatile uint32_t test_first_flush_us;   // момент старта первой полосы
 static volatile uint32_t last_latency_ms;       // инвалидация -> первая полоса
 static volatile uint32_t last_active_ms;        // первая полоса -> последний байт
+static volatile uint32_t last_print_us;         // сколько заняла прошлая печать
 static uint8_t           db_flag;               // двойная буферизация включена?
 
 void lvgl_perf_init(void)
@@ -84,7 +90,7 @@ void lvgl_perf_tick(void)
         char b[144];
         int n = snprintf(b, sizeof(b),
                          "[PERF] flush/s=%lu xfer_avg=%luus px/s=%lu MB/s=%lu.%02lu "
-                         "repaint=%lums lat=%lums act=%lums db=%u fb=%lu\r\n",
+                         "repaint=%lums lat=%lums act=%lums db=%u fb=%lu print=%luus\r\n",
                          (unsigned long)cnt,
                          (unsigned long)(cnt ? xus / cnt : 0),
                          (unsigned long)px,
@@ -94,9 +100,12 @@ void lvgl_perf_tick(void)
                          (unsigned long)last_latency_ms,
                          (unsigned long)last_active_ms,
                          (unsigned)db_flag,
-                         (unsigned long)st_fallback);
+                         (unsigned long)st_fallback,
+                         (unsigned long)last_print_us);
         if (n > 0) {
+            uint32_t t0 = p_us_now();
             HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+            last_print_us = p_us_now() - t0;
         }
     }
 
@@ -156,6 +165,9 @@ static void lvgl_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px
     // Write data to GRAM
     LCD_WR_REG(0x2C);  // Memory write command
     HAL_GPIO_WritePin(DC_GPIO_Port, DC_Pin, GPIO_PIN_SET);  // DC_H()
+
+    // Байтовый порядок: LL -> big-endian панели
+    lv_draw_sw_rgb565_swap(px_map, total_pixels);
 
     // Send pixel data via SPI: DMA, CPU в это время рендерит следующую полосу
     flush_disp = disp;

@@ -327,7 +327,7 @@ void ILI9341_DrawBitmap(uint16_t w, uint16_t h, uint8_t *s)
 	hspi1.Instance->CR2 |= SPI_DATASIZE_16BIT; // Set 16 bit mode
 	__HAL_SPI_ENABLE(&hspi1);
 #endif
-	ConvHL(s, (int32_t)w*h*2);
+	/* данные источника уже MSB первым — перестановка не нужна */
 	HAL_SPI_Transmit_DMA(&hspi1, (uint8_t*)s, w * h *2);
 #if 0
 	__HAL_SPI_DISABLE(&hspi1);
@@ -385,8 +385,7 @@ static void LCD_WR_DATA(uint8_t data)
 
 void LCD_IO_WriteMultipleData(uint8_t *pData, uint32_t Size)
 {
-	/* Swap endianes */
-	ConvHL(pData, (int32_t)Size*2);
+	/* данные источника уже MSB первым */
 
 	DC_H();
 //	HAL_SPI_Transmit(&hspi1, (uint8_t*)pData, Size * 2, HAL_MAX_DELAY);
@@ -535,7 +534,6 @@ void SPI_BufferAddData(uint8_t *data, uint32_t size)
 	// If single data chunk is larger than buffer, send directly
 	if (size > SPI_BUFFER_SIZE) {
 		DC_H();
-		ConvHL(data, size); // Apply endianess conversion
 		spiDmaTransferComplete = 0;
 		HAL_SPI_Transmit_DMA(&hspi1, data, size);
 		while(spiDmaTransferComplete == 0);
@@ -561,8 +559,7 @@ void SPI_BufferFlush(void)
 {
 	if (spi_buffer_index == 0) return;
 
-	// Apply endianess conversion to buffer (only for pixel data)
-	ConvHL(spi_buffer, spi_buffer_index);
+	/* байтовый порядок уже правильный: источники кладут MSB первым */
 
 	// Send buffer via blocking SPI transmission
 	DC_H();

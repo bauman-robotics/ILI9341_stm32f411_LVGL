@@ -34,7 +34,7 @@
 #define CLOCK_BG_COLOR           lv_color_make(0, 0, 0)        // Черный фон
 //#define CLOCK_TEXT_COLOR         lv_color_make(0, 255, 0)   // красный 
 //#define CLOCK_TEXT_COLOR         lv_color_make(255, 0, 0)   // синий    
-#define CLOCK_TEXT_COLOR         lv_color_make(0, 0, 240)     // зеленый 
+#define CLOCK_TEXT_COLOR         lv_color_make(0, 255, 0)     // зелёный (обычный RGB)
 #define CLOCK_SECONDARY_COLOR    lv_color_make(0, 0, 255)      //
 
 

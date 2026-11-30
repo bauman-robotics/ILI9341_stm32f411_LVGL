@@ -49,6 +49,7 @@ Core/Src/touchscreen.c \
 Core/Src/lvgl_touchscreen.c \
 Core/Src/test_touchscreen_screen.c \
 Core/Src/touchscreen_calibration_screen.c \
+Core/Src/color_test_screen.c \
 Core/Src/stm32f4xx_it.c \
 Core/Src/stm32f4xx_hal_msp.c \
 Core/Src/stm32f4xx_hal_timebase_tim.c \
