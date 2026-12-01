@@ -81,6 +81,22 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
 
   /* USER CODE BEGIN USART1_MspInit 1 */
+  /* Приём по прерыванию: без разрешения в NVIC HAL_UART_Receive_IT
+   * взводит приёмник, но обработчик не вызывается — RX «молчит». */
+  HAL_NVIC_SetPriority(USART1_IRQn, 5, 0);
+  HAL_NVIC_EnableIRQ(USART1_IRQn);
+
+  /* Подтяжка на линии RX: если провод от переходника не подключён,
+   * пин не висит в воздухе и не ловит помехи. */
+  {
+    GPIO_InitTypeDef rx = {0};
+    rx.Pin = GPIO_PIN_10;
+    rx.Mode = GPIO_MODE_AF_PP;
+    rx.Pull = GPIO_PULLUP;
+    rx.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+    rx.Alternate = GPIO_AF7_USART1;
+    HAL_GPIO_Init(GPIOA, &rx);
+  }
 
   /* USER CODE END USART1_MspInit 1 */
   }
