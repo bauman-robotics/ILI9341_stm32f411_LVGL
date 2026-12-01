@@ -98,7 +98,9 @@ SPI 48 МГц + DMA · полный кадр 320×240 за 37 мс · 5.5 МБ/�
 | `Core/Src/lvgl_touchscreen.c` | вход LVGL + инъекция касаний и маркер |
 | `Core/Src/anim_test_screen.c` | 3D-куб: одна фигура, отрисовка в `DRAW_MAIN` |
 | `Core/Src/color_test_screen.c` | 8 полос для проверки цвета |
-| `Core/Src/touch_calib.c` | калибровка по сетке 5×4 с выводом в UART |
+| `Core/Src/touch_calib.c` | калибровка по сетке 5×4, сохранение таблицы во флеш |
+| `Core/Src/touch_test.c` | экран проверки калибровки: промах в пикселях |
+| `Core/Src/config_store.c` | энергонезависимая калибровка в секторе 7 флеша |
 
 ## Производительность (измерено на плате)
 
@@ -123,7 +125,7 @@ SPI 48 МГц + DMA · полный кадр 320×240 за 37 мс · 5.5 МБ/�
 
 | Команда | Действие |
 |---|---|
-| `CMD:menu` / `clock` / `cube` / `colors` / `keyboard` / `calib` / `text` | переключить режим |
+| `CMD:menu` / `clock` / `cube` / `colors` / `keyboard` / `text` | переключить режим |
 | `CMD:calib` | подменю калибровки |
 | `CMD:calibrun` / `CMD:caltest` | сразу калибровка / тест калибровки |
 | `CMD:calsave` / `CMD:calreset` / `CMD:calinfo` | записать таблицу во флеш / стереть / показать состояние |
