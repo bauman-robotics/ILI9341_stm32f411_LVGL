@@ -38,6 +38,8 @@ static lv_font_t menu_font;         /* крупный, для страницы �
 static lv_font_t menu_font_small;   /* мелкий, для кнопки «меню» */
 static uint8_t   menu_font_ready;
 
+static void menu_fonts_init(void);   /* определена ниже */
+
 
 void ui_register_mode_timer(lv_timer_t *t)
 {
@@ -88,6 +90,18 @@ static void menu_item_cb(lv_event_t *e)
     }
 }
 
+/* menu_font — сабсет 20 px только для страницы меню;
+ * menu_font_small — полный кириллический 14 px (кнопка и большое окно). */
+static void menu_fonts_init(void)
+{
+    if (menu_font_ready) return;
+    memcpy(&menu_font, &lv_font_menu20, sizeof(menu_font));
+    menu_font.fallback = &lv_font_montserrat_14;
+    memcpy(&menu_font_small, &lv_font_cyr14, sizeof(menu_font_small));
+    menu_font_small.fallback = &lv_font_montserrat_14;
+    menu_font_ready = 1;
+}
+
 static lv_obj_t *menu_add_item(lv_obj_t *parent, const char *text, intptr_t id, int32_t y)
 {
     lv_obj_t *btn = lv_button_create(parent);
@@ -115,13 +129,7 @@ void ui_show_menu(void)
     ui_reset_screen();
     ui_log("MENU");
 
-    if (!menu_font_ready) {
-        memcpy(&menu_font, &lv_font_menu20, sizeof(menu_font));
-        menu_font.fallback = &lv_font_montserrat_14;
-        memcpy(&menu_font_small, &lv_font_cyr14, sizeof(menu_font_small));
-        menu_font_small.fallback = &lv_font_montserrat_14;
-        menu_font_ready = 1;
-    }
+    menu_fonts_init();
 
     lv_obj_t *scr = lv_screen_active();
     lv_obj_set_style_bg_color(scr, UI_BG, 0);
@@ -153,6 +161,7 @@ static void menu_btn_cb(lv_event_t *e)
 
 static void add_menu_button(void)
 {
+    menu_fonts_init();
     lv_obj_t *scr = lv_screen_active();
     lv_obj_t *btn = lv_button_create(scr);
     lv_obj_set_size(btn, 56, 20);
@@ -310,7 +319,10 @@ void ui_show_bigtext(void)
     lv_obj_set_pos(ta, 0, 0);
     lv_obj_set_size(ta, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     lv_textarea_set_text(ta, "");
-    lv_obj_set_style_text_font(ta, &menu_font, 0);
+    /* ВАЖНО: полный кириллический шрифт, а не сабсет меню — в нём только
+     * 44 символа, и текст вида «ДЕМОНСТРАЦИЯ» превращался в квадраты. */
+    menu_fonts_init();
+    lv_obj_set_style_text_font(ta, &menu_font_small, 0);
     lv_obj_set_style_bg_color(ta, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(ta, lv_color_black(), 0);

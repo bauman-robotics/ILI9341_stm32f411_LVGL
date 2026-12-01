@@ -83,7 +83,10 @@ void HAL_UART_MspInit(UART_HandleTypeDef* uartHandle)
   /* USER CODE BEGIN USART1_MspInit 1 */
   /* Приём по прерыванию: без разрешения в NVIC HAL_UART_Receive_IT
    * взводит приёмник, но обработчик не вызывается — RX «молчит». */
-  HAL_NVIC_SetPriority(USART1_IRQn, 5, 0);
+  /* 0 — как у DMA дисплея: равный приоритет не даёт им вытеснять друг друга.
+   * С приоритетом 5 приём за время кадра переполнялся (ORE) и байты
+   * перемешивались: в логе были склейки вида "CMxt<мусор>аголубой". */
+  HAL_NVIC_SetPriority(USART1_IRQn, 0, 0);
   HAL_NVIC_EnableIRQ(USART1_IRQn);
 
   /* Подтяжка на линии RX: если провод от переходника не подключён,
