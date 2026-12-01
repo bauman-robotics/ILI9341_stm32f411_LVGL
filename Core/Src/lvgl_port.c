@@ -214,6 +214,8 @@ void lvgl_init(void) {
 
 // Global variables for clock
 static lv_obj_t *clock_label;
+static lv_obj_t *date_label;      /* дата под временем */
+static int cd_day = 1, cd_month = 12, cd_year = 2026;
 static uint8_t hours = CLOCK_START_TIME_HOURS;
 static uint8_t minutes = CLOCK_START_TIME_MINUTES;
 static uint8_t seconds = CLOCK_START_TIME_SECONDS;
@@ -237,10 +239,55 @@ void create_hello_world_screen(void) {
 }
 
 // Update clock display
-static void update_clock_display(void) {
+static void update_clock_display(void)
+{
+    if (clock_label == NULL) return;      /* экран часов не открыт */
+
     char time_str[9];  // HH:MM:SS\0
     sprintf(time_str, "%02d:%02d:%02d", hours, minutes, seconds);
     lv_label_set_text(clock_label, time_str);
+
+    if (date_label) {
+        char date_str[11];  // DD.MM.YYYY\0
+        sprintf(date_str, "%02d.%02d.%04d", cd_day, cd_month, cd_year);
+        lv_label_set_text(date_label, date_str);
+    }
+}
+
+/* ---------------- установка времени и даты (по UART) ---------------- */
+void clock_set_time(int h, int m, int s)
+{
+    hours   = (uint8_t)((h % 24 + 24) % 24);
+    minutes = (uint8_t)((m % 60 + 60) % 60);
+    seconds = (uint8_t)((s % 60 + 60) % 60);
+    update_clock_display();
+}
+
+void clock_set_date(int d, int mo, int y)
+{
+    if (d < 1 || d > 31) return;
+    if (mo < 1 || mo > 12) return;
+    if (y < 2000 || y > 2099) return;
+    cd_day = d;
+    cd_month = mo;
+    cd_year = y;
+    update_clock_display();
+}
+
+void clock_get_datetime(int *h, int *m, int *s, int *d, int *mo, int *y)
+{
+    if (h)  *h  = hours;
+    if (m)  *m  = minutes;
+    if (s)  *s  = seconds;
+    if (d)  *d  = cd_day;
+    if (mo) *mo = cd_month;
+    if (y)  *y  = cd_year;
+}
+
+void clock_screen_forget(void)
+{
+    clock_label = NULL;
+    date_label  = NULL;
 }
 
 // Set clock scaling factor
@@ -308,6 +355,13 @@ void create_clock_screen(void) {
     hours = CLOCK_START_TIME_HOURS;
     minutes = CLOCK_START_TIME_MINUTES;
     seconds = CLOCK_START_TIME_SECONDS;
+
+    /* Дата под временем: привязка к метке часов, поэтому не зависит от
+     * её позиции в конфиге. */
+    date_label = lv_label_create(scr);
+    lv_obj_set_style_text_font(date_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(date_label, CLOCK_TEXT_COLOR, 0);
+    lv_obj_align_to(date_label, clock_label, LV_ALIGN_OUT_BOTTOM_MID, 0, 8);
 
     // Update display
     update_clock_display();

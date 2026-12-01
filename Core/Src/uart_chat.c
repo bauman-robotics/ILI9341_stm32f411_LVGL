@@ -7,12 +7,16 @@
 #include "usart.h"
 #include "ui_menu.h"
 #include "lvgl_touchscreen.h"
+#include "lvgl_port.h"   /* clock_set_time/date */
 #include "config.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define RX_RING 256
+/* 512000 бод = ~51200 байт/с, а полная перерисовка экрана занимает ~37 мс.
+ * На 256 байтах буфер переполнялся за 5 мс, и при выводе текста во время
+ * отрисовки терялись байты (в логе появлялись битые символы). */
+#define RX_RING 2048
 
 static volatile uint8_t  ring[RX_RING];
 static volatile uint16_t ring_head;
@@ -89,6 +93,44 @@ static void handle_cmd(const char *cmd)
         return;
     }
 
+    /* время и дата часов: CMD:time 12:34:56 | CMD:date 01.12.2026
+     * без аргумента — отдать текущее состояние */
+    if (strncmp(cmd, "time", 4) == 0) {
+        const char *arg = cmd + 4;
+        while (*arg == ' ') arg++;
+        int hh, mm, ss = 0;
+        char b[64];
+        int n;
+        if (sscanf(arg, "%d:%d:%d", &hh, &mm, &ss) >= 2) {
+            clock_set_time(hh, mm, ss);
+            clock_get_datetime(&hh, &mm, &ss, NULL, NULL, NULL);
+            n = snprintf(b, sizeof(b), "[CMD] time %02d:%02d:%02d\r\n", hh, mm, ss);
+        } else {
+            clock_get_datetime(&hh, &mm, &ss, NULL, NULL, NULL);
+            n = snprintf(b, sizeof(b), "[CMD] time is %02d:%02d:%02d\r\n", hh, mm, ss);
+        }
+        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        return;
+    }
+
+    if (strncmp(cmd, "date", 4) == 0) {
+        const char *arg = cmd + 4;
+        while (*arg == ' ') arg++;
+        int dd, mo, yy;
+        char b[64];
+        int n;
+        if (sscanf(arg, "%d.%d.%d", &dd, &mo, &yy) == 3) {
+            clock_set_date(dd, mo, yy);
+            clock_get_datetime(NULL, NULL, NULL, &dd, &mo, &yy);
+            n = snprintf(b, sizeof(b), "[CMD] date %02d.%02d.%04d\r\n", dd, mo, yy);
+        } else {
+            clock_get_datetime(NULL, NULL, NULL, &dd, &mo, &yy);
+            n = snprintf(b, sizeof(b), "[CMD] date is %02d.%02d.%04d\r\n", dd, mo, yy);
+        }
+        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        return;
+    }
+
     /* визуализация эмулированного касания: dot on|off */
     if (strncmp(cmd, "dot", 3) == 0) {
         const char *arg = cmd + 3;
@@ -107,6 +149,7 @@ static void handle_cmd(const char *cmd)
     else if (strcmp(cmd, "keyboard") == 0) { name = "keyboard"; ui_show_keyboard(); }
     else if (strcmp(cmd, "calib") == 0)    { name = "calib";    ui_show_touch_calib(); }
     else if (strcmp(cmd, "text") == 0)     { name = "bigtext";  ui_show_bigtext(); }
+    else if (strcmp(cmd, "colors") == 0)   { name = "colors";   ui_show_colors(); }
     else {
         static const char bad[] = "[CMD] unknown\r\n";
         HAL_UART_Transmit(&huart1, (uint8_t *)bad, sizeof(bad) - 1, 50);

@@ -12,7 +12,8 @@
 #include "anim_test_screen.h"   /* create_anim_cube_screen */
 #include "keyboard_screen.h"    /* create_keyboard_screen */
 #include "touch_calib.h"
-#include "uart_chat.h"        /* create_touch_calib_screen */
+#include "uart_chat.h"
+#include "color_test_screen.h"        /* create_touch_calib_screen */
 
 #include <stdio.h>
 #include <string.h>
@@ -41,6 +42,7 @@ static void ui_reset_screen(void)
     /* Экран удаляется — приёмник UART-текста мог указывать на его объект.
      * Без этого после перехода приходил бы текст в освобождённую память. */
     chat_set_sink(NULL);
+    clock_screen_forget();   /* метки часов удалены вместе с экраном */
     vis_dot = NULL;      /* объект удалён вместе с экраном */
     for (int i = 0; i < UI_TIMERS_MAX; i++) {
         if (mode_timers[i]) {
@@ -274,7 +276,8 @@ void ui_show_bigtext(void)
     ui_log("BIGTEXT");
 
     lv_obj_t *scr = lv_screen_active();
-    lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+    /* та же палитра, что у клавиатуры: белый фон, чёрный текст */
+    lv_obj_set_style_bg_color(scr, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 
     lv_obj_t *ta = lv_textarea_create(scr);
@@ -282,9 +285,9 @@ void ui_show_bigtext(void)
     lv_obj_set_size(ta, DISPLAY_WIDTH, DISPLAY_HEIGHT);
     lv_textarea_set_text(ta, "");
     lv_obj_set_style_text_font(ta, &menu_font, 0);
-    lv_obj_set_style_bg_color(ta, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(ta, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(ta, lv_color_white(), 0);
+    lv_obj_set_style_text_color(ta, lv_color_black(), 0);
     lv_obj_set_style_border_width(ta, 0, 0);
 
     chat_set_sink(ta);                       /* UART-текст идёт сюда */
@@ -293,6 +296,14 @@ void ui_show_bigtext(void)
      * всё время работы и не удаляется lv_obj_clean(), поэтому обработчик
      * на нём срабатывал бы и в других режимах. */
     lv_obj_add_event_cb(ta, bigtext_exit_cb, LV_EVENT_CLICKED, NULL);
+}
+
+void ui_show_colors(void)
+{
+    ui_reset_screen();
+    ui_log("COLORS");
+    create_color_test_screen();
+    add_menu_button();
 }
 
 void ui_show_touch_calib(void)
