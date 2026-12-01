@@ -93,7 +93,9 @@ static void menu_item_cb(lv_event_t *e)
         case 3: ui_show_calib_menu(); break;
         case 4: ui_show_bigtext();     break;
         case 5: ui_demo_start();       break;
+#if ENABLE_IMAGE_MODE && !HOST_SCREEN_COMBINED
         case 6: ui_show_image();       break;
+#endif
         default: break;
     }
 }
@@ -153,9 +155,16 @@ void ui_show_menu(void)
     menu_add_item(scr, "Куб (3D)",       1, 62);
     menu_add_item(scr, "Клавиатура",     2, 94);
     menu_add_item(scr, "Калибровка тача", 3, 126);
+#if HOST_SCREEN_COMBINED
+    /* текст и картинка — один режим: что пришлёт хост, то и на экране */
+    menu_add_item(scr, "Экран хоста",    4, 158);
+#else
     menu_add_item(scr, "Большой текст",  4, 158);
+#endif
     menu_add_item(scr, "Демо",           5, 190);
+#if ENABLE_IMAGE_MODE && !HOST_SCREEN_COMBINED
     menu_add_item(scr, "Картинка",       6, 222);
+#endif
 }
 
 /* --------------------------------------------------------------------------
@@ -169,6 +178,7 @@ static void menu_btn_cb(lv_event_t *e)
     ui_show_menu();
 }
 
+#if ENABLE_IMAGE_MODE
 /* Режим «Картинка»: полосы приходят по COBS и пишутся прямо в панель.
  * Выход — касание экрана (см. main.c). */
 void ui_show_image(void)
@@ -176,6 +186,7 @@ void ui_show_image(void)
     ui_reset_screen();
     ui_image_begin(320, 240);   /* чёрный экран, ждём данные */
 }
+#endif
 
 static void add_menu_button(void)
 {

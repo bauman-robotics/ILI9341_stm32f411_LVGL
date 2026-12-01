@@ -96,6 +96,7 @@ static void bin_dispatch(const uint8_t *p, int n)
         bin_reply(BIN_OP_PING, 0, NULL, 0);
         break;
 
+#if ENABLE_IMAGE_MODE
     case BIN_OP_IMG_BEGIN:
         if (n >= 5) {
             int w = p[1] | (p[2] << 8);
@@ -137,6 +138,7 @@ static void bin_dispatch(const uint8_t *p, int n)
         ui_image_end();
         bin_reply(BIN_OP_IMG_END, 0, NULL, 0);
         break;
+#endif /* ENABLE_IMAGE_MODE */
 
     case BIN_OP_TEXT:
         chat_show_text((const char *)(p + 1));

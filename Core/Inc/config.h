@@ -104,6 +104,19 @@
 #endif
 
 #define ENABLE_USB_CDC     (APP_IFACE == APP_IFACE_CDC)
+
+/* Режим «Картинка»: приём изображения по COBS и вывод полосами в панель.
+ * 0 — код не собирается: экономит 5 КБ RAM (буфер полосы) и меню короче. */
+#ifndef ENABLE_IMAGE_MODE
+#define ENABLE_IMAGE_MODE  1
+#endif
+
+/* Один пункт меню «Экран хоста» вместо «Большой текст» + «Картинка»:
+ * текст и картинка занимают весь экран, поэтому живут в одном режиме.
+ * Хост сам выбирает: пришёл текст — окно текста, пришли пиксели — картинка. */
+#ifndef HOST_SCREEN_COMBINED
+#define HOST_SCREEN_COMBINED 1
+#endif
 #define ENABLE_UART_RX     (APP_IFACE == APP_IFACE_UART)
 #define ENABLE_UART_TX     (APP_IFACE != APP_IFACE_NONE)
 

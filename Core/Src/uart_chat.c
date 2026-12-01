@@ -348,6 +348,14 @@ static void chat_poll_body(void)
                                      sink_ta ? "->ta" : "NO-SINK", line);
                     if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
                 }
+#if ENABLE_IMAGE_MODE && HOST_SCREEN_COMBINED
+                /* «Экран хоста»: картинка и текст делят один экран.
+                 * Пришёл текст — уходим из картинки в окно текста. */
+                if (ui_image_active()) {
+                    ui_image_close();
+                    ui_show_bigtext();
+                }
+#endif
                 if (sink_ta) {
                     lv_textarea_add_text(sink_ta, line);
                     lv_textarea_add_char(sink_ta, '\n');
@@ -365,6 +373,14 @@ static void chat_poll_body(void)
 
 void chat_show_text(const char *text)
 {
+#if ENABLE_IMAGE_MODE
+    /* В совмещённом режиме «Экран хоста» текст и картинка делят один экран:
+     * пришли текстовые данные — уходим из картинки и показываем окно текста. */
+    if (ui_image_active()) {
+        ui_image_close();
+        ui_show_bigtext();
+    }
+#endif
     if (sink_ta == NULL || text == NULL) return;
     lv_textarea_add_text(sink_ta, text);
     lv_textarea_set_cursor_pos(sink_ta, LV_TEXTAREA_CURSOR_LAST);

@@ -15,6 +15,8 @@
 #include "ili9341.h"
 #include "spi.h"
 
+#if ENABLE_IMAGE_MODE
+
 #include <string.h>
 
 #ifndef DC_H
@@ -171,3 +173,17 @@ void ui_image_fill_screen(uint16_t color)
     (void)row;
     img_dbg_calls++;
 }
+
+#else  /* ENABLE_IMAGE_MODE == 0: режим выключен */
+
+int  ui_image_active(void) { return 0; }
+int  ui_image_pending(void) { return 0; }
+int  ui_image_ready(void) { return 1; }
+int  ui_image_begin(int w, int h) { (void)w; (void)h; return -1; }
+int  ui_image_feed(const uint8_t *d, int n) { (void)d; (void)n; return 0; }
+void ui_image_flush_pending(void) { }
+void ui_image_end(void) { }
+void ui_image_close(void) { }
+void ui_image_fill_screen(uint16_t c) { (void)c; }
+
+#endif /* ENABLE_IMAGE_MODE */
