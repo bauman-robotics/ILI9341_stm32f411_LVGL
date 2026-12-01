@@ -13,13 +13,14 @@
 #include "keyboard_screen.h"    /* create_keyboard_screen */
 #include "touch_calib.h"
 #include "uart_chat.h"
-#include "color_test_screen.h"        /* create_touch_calib_screen */
+#include "color_test_screen.h"
+#include "ui_demo.h"        /* create_touch_calib_screen */
 
 #include <stdio.h>
 #include <string.h>
 
 LV_FONT_DECLARE(lv_font_cyr14);
-LV_FONT_DECLARE(lv_font_menu20);   /* DejaVu 20: только буквы меню */
+LV_FONT_DECLARE(lv_font_menu18);   /* DejaVu 18: полная кириллица */
 
 #define UI_TIMERS_MAX 8
 static lv_timer_t *mode_timers[UI_TIMERS_MAX];
@@ -86,6 +87,7 @@ static void menu_item_cb(lv_event_t *e)
         case 2: ui_show_keyboard();    break;
         case 3: ui_show_touch_calib(); break;
         case 4: ui_show_bigtext();     break;
+        case 5: ui_demo_start();       break;
         default: break;
     }
 }
@@ -95,7 +97,7 @@ static void menu_item_cb(lv_event_t *e)
 static void menu_fonts_init(void)
 {
     if (menu_font_ready) return;
-    memcpy(&menu_font, &lv_font_menu20, sizeof(menu_font));
+    memcpy(&menu_font, &lv_font_menu18, sizeof(menu_font));
     menu_font.fallback = &lv_font_montserrat_14;
     memcpy(&menu_font_small, &lv_font_cyr14, sizeof(menu_font_small));
     menu_font_small.fallback = &lv_font_montserrat_14;
@@ -105,7 +107,7 @@ static void menu_fonts_init(void)
 static lv_obj_t *menu_add_item(lv_obj_t *parent, const char *text, intptr_t id, int32_t y)
 {
     lv_obj_t *btn = lv_button_create(parent);
-    lv_obj_set_size(btn, 260, 32);
+    lv_obj_set_size(btn, 260, 28);
     lv_obj_set_pos(btn, 30, y);
     lv_obj_set_style_bg_color(btn, UI_CARD, 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
@@ -141,11 +143,12 @@ void ui_show_menu(void)
     lv_obj_set_style_text_color(title, UI_TEXT, 0);
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 8);
 
-    menu_add_item(scr, "Часы",      0, 36);
-    menu_add_item(scr, "Куб (3D)",  1, 74);
-    menu_add_item(scr, "Клавиатура", 2, 112);
-    menu_add_item(scr, "Калибровка тача", 3, 150);
-    menu_add_item(scr, "Большой текст",  4, 188);
+    menu_add_item(scr, "Часы",           0, 30);
+    menu_add_item(scr, "Куб (3D)",       1, 62);
+    menu_add_item(scr, "Клавиатура",     2, 94);
+    menu_add_item(scr, "Калибровка тача", 3, 126);
+    menu_add_item(scr, "Большой текст",  4, 158);
+    menu_add_item(scr, "Демо",           5, 190);
 }
 
 /* --------------------------------------------------------------------------

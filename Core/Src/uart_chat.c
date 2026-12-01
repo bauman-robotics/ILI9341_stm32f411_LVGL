@@ -8,6 +8,7 @@
 #include "ui_menu.h"
 #include "lvgl_touchscreen.h"
 #include "lvgl_port.h"   /* clock_set_time/date */
+#include "ui_demo.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -68,6 +69,12 @@ void chat_set_sink(lv_obj_t *ta)
 static void handle_cmd(const char *cmd)
 {
     const char *name = "?";
+
+    /* Любая команда хоста означает внешнее управление — автономное демо
+     * уступает (кроме команды запуска самого демо). */
+    if (ui_demo_active() && strncmp(cmd, "demo", 4) != 0) {
+        ui_demo_stop();
+    }
 
     /* эмуляция тачскрина: tap X Y | down X Y | up */
     if (strncmp(cmd, "tap ", 4) == 0 || strncmp(cmd, "down ", 5) == 0) {
@@ -150,6 +157,8 @@ static void handle_cmd(const char *cmd)
     else if (strcmp(cmd, "calib") == 0)    { name = "calib";    ui_show_touch_calib(); }
     else if (strcmp(cmd, "text") == 0)     { name = "bigtext";  ui_show_bigtext(); }
     else if (strcmp(cmd, "colors") == 0)   { name = "colors";   ui_show_colors(); }
+    else if (strcmp(cmd, "demo") == 0)     { name = "demo";     ui_demo_start(); }
+    else if (strcmp(cmd, "stopdemo") == 0) { name = "stopdemo"; ui_demo_stop(); ui_show_menu(); }
     else {
         static const char bad[] = "[CMD] unknown\r\n";
         HAL_UART_Transmit(&huart1, (uint8_t *)bad, sizeof(bad) - 1, 50);
@@ -215,6 +224,13 @@ void chat_poll(void)
 
         if (len < (int)sizeof(line) - 1) line[len++] = c;
     }
+}
+
+void chat_show_text(const char *text)
+{
+    if (sink_ta == NULL || text == NULL) return;
+    lv_textarea_add_text(sink_ta, text);
+    lv_textarea_set_cursor_pos(sink_ta, LV_TEXTAREA_CURSOR_LAST);
 }
 
 void chat_send(const char *text)

@@ -73,6 +73,22 @@
     #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"
 #endif
 
+/* ---- Автономное демо (пункт меню «Демо», команда CMD:demo) ----
+ * Длительности сцен в миллисекундах: правится без переписывания кода.
+ * Демо идёт само по таймеру 100 мс; касание экрана пальцем — выход в меню. */
+#define DEMO_CAPTION_MS    2500   /* сколько держать подпись перед сценой */
+#define DEMO_TITLE_MS      4000   /* титул */
+#define DEMO_MENU_MS       3000   /* меню */
+#define DEMO_CLOCK_MS      5000   /* часы */
+#define DEMO_CUBE_MS       5000   /* куб */
+#define DEMO_COLORS_MS     4000   /* цветовые полосы */
+#define DEMO_KEYBOARD_MS   9000   /* клавиатура: набор слова и ответ */
+#define DEMO_CALIB_MS      4000   /* калибровка */
+#define DEMO_UART_MS       6000   /* эмуляция касаний по «командам» */
+#define DEMO_FINAL_MS      4000   /* финал */
+#define DEMO_TAP_GAP_MS     700   /* пауза между касаниями */
+#define DEMO_TICK_MS        100   /* шаг планировщика демо */
+
 /* 1 — печатать раз в 5 с счётчики приёма UART ([UART] rx=/err=).
  * Полезно при отладке проводки, в обычной работе засоряет лог. */
 #define UART_RX_DIAG       0

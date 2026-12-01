@@ -201,15 +201,9 @@ static void kb_special_cb(lv_event_t *e)
                 log_text("SEND", line);
                 chat_send(line);
 
-                /* эхо в окно диалога: набранное не «исчезает», а переезжает
-                 * в правое поле с пометкой, что это наша реплика */
-                if (ta_right) {
-                    lv_textarea_add_text(ta_right, "> ");
-                    lv_textarea_add_text(ta_right, line);
-                    lv_textarea_add_char(ta_right, '\n');
-                    lv_textarea_set_cursor_pos(ta_right, LV_TEXTAREA_CURSOR_LAST);
-                }
-                lv_textarea_set_text(ta, "");
+                /* Набранное ОСТАЁТСЯ в левом окне: так видно, что именно
+                 * отправлено. Эхо в правое окно убрано — правое окно
+                 * показывает только ответы хоста. */
             }
         }
         return;

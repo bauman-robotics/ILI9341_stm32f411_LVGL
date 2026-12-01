@@ -25,6 +25,9 @@ void chat_set_sink(lv_obj_t *ta);
 /* Разбор принятого. Вызывать из главного цикла. */
 void chat_poll(void);
 
+/* Показать строку в текущем текстовом окне (без UART) — для автономного демо. */
+void chat_show_text(const char *text);
+
 /* Отправить строку хосту в виде "MSG: <text>\r\n". */
 void chat_send(const char *text);
 
