@@ -111,7 +111,9 @@ int main(void)
   MX_SPI2_Init();
   MX_USART1_UART_Init();
   chat_init();   /* приём текста от хоста (диалог) */
+#if ENABLE_USB_CDC
   MX_USB_OTG_FS_PCD_Init();
+#endif
 
   // Initialize display
   ILI9341_Init();
