@@ -29,11 +29,14 @@ static uint8_t           rx_byte;
 static lv_obj_t *sink_ta;
 static volatile uint32_t rx_total;   /* принято байт */
 static volatile uint32_t rx_errors;  /* ошибки UART (ORE/FE/NE) */
+static volatile uint32_t rx_dropped; /* потеряно при переполнении кольца */
 
 void chat_init(void)
 {
     ring_head = ring_tail = 0;
+#if ENABLE_UART_RX
     HAL_UART_Receive_IT(&huart1, &rx_byte, 1);
+#endif
 }
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
@@ -58,6 +61,23 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
         __HAL_UART_CLEAR_OREFLAG(huart);
         huart->ErrorCode = HAL_UART_ERROR_NONE;
         HAL_UART_Receive_IT(&huart1, &rx_byte, 1);
+    }
+}
+
+/* Положить принятые байты в кольцо. Вызывается из CDC-колбэка (контекст
+ * прерывания USB), поэтому только буферизация — разбор делает chat_poll
+ * в главном цикле, LVGL из прерывания трогать нельзя. */
+void chat_feed(const uint8_t *data, uint32_t len)
+{
+    for (uint32_t i = 0; i < len; i++) {
+        uint16_t next = (uint16_t)((ring_head + 1) % RX_RING);
+        if (next != ring_tail) {
+            ring[ring_head] = data[i];
+            ring_head = next;
+            rx_total++;
+        } else {
+            rx_dropped++;
+        }
     }
 }
 

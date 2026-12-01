@@ -40,6 +40,7 @@
 #include "touch_calib.h"
 #include "ui_menu.h"
 #include "uart_chat.h"
+#include "usb_device.h"
 #include "config.h"
 
 // Include touchscreen calibration config for dot size and colors
@@ -82,6 +83,9 @@ void SystemClock_Config(void);
   * @brief  The application entry point.
   * @retval int
   */
+volatile uint32_t main_loop_count;
+extern volatile uint32_t dbg_primask, dbg_basepri, dbg_ipsr;
+
 int main(void)
 {
   /* USER CODE BEGIN 1 */
@@ -109,10 +113,15 @@ int main(void)
   MX_DMA_Init();
   MX_SPI1_Init();
   MX_SPI2_Init();
+#if ENABLE_UART_TX
   MX_USART1_UART_Init();
-  chat_init();   /* приём текста от хоста (диалог) */
+#endif
+#if ENABLE_UART_RX
+  chat_init();   /* приём команд от хоста по UART */
+#endif
 #if ENABLE_USB_CDC
-  MX_USB_OTG_FS_PCD_Init();
+  /* USB-периферию инициализирует USBD_LL_Init (см. usbd_conf.c) */
+  MX_USB_DEVICE_Init();
 #endif
 
   // Initialize display

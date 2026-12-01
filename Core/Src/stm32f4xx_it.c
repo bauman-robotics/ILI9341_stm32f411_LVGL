@@ -19,6 +19,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "fault_log.h"
 #include "stm32f4xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -89,14 +90,24 @@ void NMI_Handler(void)
   */
 void HardFault_Handler(void)
 {
-  /* USER CODE BEGIN HardFault_IRQn 0 */
+  /* Кадр стека -> C-обработчик: без него не видно, где упали. */
+  __asm volatile (
+      "tst lr, #4          \n"
+      "ite eq              \n"
+      "mrseq r0, msp       \n"
+      "mrsne r0, psp       \n"
+      "b fault_c_handler   \n");
+}
 
-  /* USER CODE END HardFault_IRQn 0 */
-  while (1)
-  {
-    /* USER CODE BEGIN W1_HardFault_IRQn 0 */
-    /* USER CODE END W1_HardFault_IRQn 0 */
-  }
+/* Причина HardFault пишется в .noinit, затем перезагрузка: после старта
+ * отчёт читается через CDC (печать в UART из исключения не работает). */
+void fault_c_handler(uint32_t *frame)
+{
+  fault_log_record(SCB->CFSR, SCB->HFSR,
+                   frame ? frame[6] : 0,
+                   frame ? frame[5] : 0,
+                   frame ? frame[7] : 0);
+  while (1) { }
 }
 
 /**
