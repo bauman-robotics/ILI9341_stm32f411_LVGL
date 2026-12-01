@@ -5,6 +5,8 @@
 
 #include "lvgl.h"
 #include "touchscreen.h"
+#include "config.h"
+#include "src/indev/lv_indev_private.h"   /* long_press_time/repeat_time */
 #include <stdio.h>
 #include <string.h>
 
@@ -21,10 +23,13 @@ void lvgl_touchscreen_read(lv_indev_t *indev, lv_indev_data_t *data) {
 
     // Читаем координаты из touchscreen драйвера
     if (Touchscreen_ReadXY(&x, &y)) {
-        // Касание обнаружено - touchscreen имеет начало в правом нижнем углу
-        // Коррекция для дисплея с началом в левом верхнем углу
-        data->point.x = 319 - x;  // Инвертируем X
-        data->point.y = 239 - y;  // Инвертируем Y
+        /* Touchscreen_ReadXY() уже отдаёт координаты экрана (калибровка
+         * 5x4 в touchscreen.c), поэтому инверсия осей здесь НЕ нужна.
+         * Раньше тут было 319-x и 239-y — остаток от времён, когда драйвер
+         * отдавал зеркальные координаты; на клавиатуре это переворачивало
+         * экран по обеим осям (исторические коммиты «Need mirror»). */
+        data->point.x = x;
+        data->point.y = y;
         data->state = LV_INDEV_STATE_PRESSED;
 
         // Debug log for LVGL touchscreen
@@ -53,6 +58,11 @@ lv_indev_t* lvgl_touchscreen_init(void) {
 
     // Устанавливаем callback функцию чтения
     lv_indev_set_read_cb(indev, lvgl_touchscreen_read);
+
+    /* Убираем «щедрый» автоповтор LVGL: 400 мс удержания давали 2-4 лишних
+     * символа на клавиатуре (замерено: 14 повторов из 68 нажатий). */
+    indev->long_press_time        = TOUCH_LONG_PRESS_MS;
+    indev->long_press_repeat_time = TOUCH_LONG_PRESS_REPEAT_MS;
 
     return indev;
 }

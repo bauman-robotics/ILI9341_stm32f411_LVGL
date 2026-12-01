@@ -52,6 +52,9 @@ Core/Src/touchscreen_calibration_screen.c \
 Core/Src/color_test_screen.c \
 Core/Src/anim_test_screen.c \
 Core/Src/touch_calib.c \
+Core/Src/lv_font_cyr14.c \
+Core/Src/ui_menu.c \
+Core/Src/uart_chat.c \
 Core/Src/stm32f4xx_it.c \
 Core/Src/stm32f4xx_hal_msp.c \
 Core/Src/stm32f4xx_hal_timebase_tim.c \
@@ -135,7 +138,7 @@ AS_DEFS =
 C_DEFS =  \
 -DUSE_HAL_DRIVER \
 -DSTM32F411xE \
--DLV_CONF_INCLUDE_SIMPLE
+-DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 
 
 # AS includes

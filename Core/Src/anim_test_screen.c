@@ -17,6 +17,7 @@
 #include "config.h"
 #include "usart.h"
 #include "lvgl_port.h"
+#include "ui_menu.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -192,5 +193,5 @@ void create_anim_cube_screen(void)
     print_ts = HAL_GetTick();
     prev_ts = 0;
 
-    lv_timer_create(anim_timer_cb, ANIM_PERIOD_MS, NULL);
+    ui_register_mode_timer(lv_timer_create(anim_timer_cb, ANIM_PERIOD_MS, NULL));
 }

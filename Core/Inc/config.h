@@ -17,7 +17,8 @@
 //#define ACTIVE_SCREEN_TOUCHGFX_GUI   // TouchGFX Designer generated screens
 // #define ACTIVE_SCREEN_TEST_TOUCHSCREEN  // Test touchscreen screen
 // #define ACTIVE_SCREEN_TOUCHSCREEN_CALIBRATION  // Touchscreen calibration screen
-#define ACTIVE_SCREEN_CLOCK         // Digital clock screen (create_clock_screen)
+// #define ACTIVE_SCREEN_CLOCK         // Digital clock screen (create_clock_screen)
+#define ACTIVE_SCREEN_KEYBOARD      // Touch keyboard screen
 // #define ACTIVE_SCREEN_COLOR_TEST    // Диагностика цветов: 8 эталонных полос
 // #define ACTIVE_SCREEN_TOUCH_CALIB   // калибровка тачскрина (сетка 5x4)
 
@@ -72,6 +73,15 @@
     #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"
 #endif
 
+/* Калибровка тача ничего не сохраняет во флеш (отсчёты только печатаются
+ * в UART), поэтому выход безопасен: возврат в меню по бездействию. */
+#define TOUCH_CALIB_EXIT_IDLE_MS  15000
+
+/* Меню выбора режима: при старте открывается список (часы, куб, клавиатура,
+ * калибровка). Переход в меню также по «галочке» на клавиатуре.
+ * 1 — меню, 0 — сразу экран, выбранный ниже через ACTIVE_SCREEN_*. */
+#define ENABLE_UI_MENU     1
+
 /* Demo-анимация: вращающийся 3D-куб с полной перерисовкой экрана каждый кадр.
  * 1 — вместо выбранного ниже экрана запускается анимация (замер FPS),
  * 0 — обычный экран. Период кадра: 16 мс -> до ~60 FPS, 33 мс -> до ~30 FPS. */
@@ -92,6 +102,17 @@
 /* «Фокусное расстояние»: задаёт размер куба на экране. Стоимость рендера
  * линий ~ площадь их bounding box, поэтому маленький куб заметно быстрее. */
 #define ANIM_FOCAL_PX      170
+
+/* Автоповтор при удержании клавиши (LVGL: LV_EVENT_LONG_PRESSED_REPEAT).
+ * 400/100 — штатные значения LVGL, проверены на плате: удержание даёт
+ * ровную серию символов (замер: повторы с шагом ~115 мс).
+ * Увеличивать, если обычные нажатия начнут «сыпать» символами. */
+#define TOUCH_LONG_PRESS_MS        400
+#define TOUCH_LONG_PRESS_REPEAT_MS 100
+
+/* 1 — рисовать точки тача в главном цикле (отладка), 0 — не рисовать.
+ * Для настоящих экранов (клавиатура, часы) точки мешают: LVGL их затирает. */
+#define TOUCH_DRAW_DOTS   0
 
 /* В режиме калибровки обработка тача из main.c отключается: иначе она
  * рисует точки по старой (неверной) формуле и мешает сбору отсчётов. */

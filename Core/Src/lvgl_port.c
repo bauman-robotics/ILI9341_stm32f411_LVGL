@@ -10,6 +10,7 @@
 #include "spi.h"  // For hspi1
 #include <stdio.h>  // For sprintf
 #include "config_clock.h"  // Clock configuration
+#include "ui_menu.h"
 #include "usart.h"         // huart1 — телеметрия производительности
 
 /* LVGL отдаёт RGB565 младшим байтом вперёд, панель по SPI ждёт старший первым.
@@ -312,5 +313,5 @@ void create_clock_screen(void) {
     update_clock_display();
 
     // Create timer to update clock with configured interval
-    lv_timer_create(clock_timer_cb, CLOCK_UPDATE_INTERVAL_MS, NULL);
+    ui_register_mode_timer(lv_timer_create(clock_timer_cb, CLOCK_UPDATE_INTERVAL_MS, NULL));
 }

@@ -38,6 +38,8 @@
 #include "color_test_screen.h"
 #include "anim_test_screen.h"
 #include "touch_calib.h"
+#include "ui_menu.h"
+#include "uart_chat.h"
 #include "config.h"
 
 // Include touchscreen calibration config for dot size and colors
@@ -108,6 +110,7 @@ int main(void)
   MX_SPI1_Init();
   MX_SPI2_Init();
   MX_USART1_UART_Init();
+  chat_init();   /* приём текста от хоста (диалог) */
   MX_USB_OTG_FS_PCD_Init();
 
   // Initialize display
@@ -125,7 +128,9 @@ int main(void)
   lvgl_touchscreen_init();
 
   // Create screen based on configuration
-#if ENABLE_ANIM_CUBE
+#if ENABLE_UI_MENU
+  ui_show_menu();
+#elif ENABLE_ANIM_CUBE
   create_anim_cube_screen();
 #elif CURRENT_SCREEN_ID == SCREEN_ID_HELLO_WORLD
   create_hello_world_screen();
@@ -144,8 +149,12 @@ int main(void)
   create_clock_screen();
 #endif
 
-char uart_buf_1[64];
+char uart_buf_1[80];
+#if ENABLE_UI_MENU
+sprintf(uart_buf_1, "Hello_UART\r\nUI: menu (modes: clock/cube/keyboard/calib)\r\n");
+#else
 sprintf(uart_buf_1, "Hello_UART\r\nActive Screen: %s (ID: %d)\r\n", CURRENT_SCREEN_NAME, CURRENT_SCREEN_ID);
+#endif
 HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
 
   /* USER CODE END 2 */
@@ -155,6 +164,7 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
   while (1)
   {
     /* Handle LVGL tasks */
+    chat_poll();   /* принятый по UART текст -> в поле ввода */
     lv_timer_handler();
 
 #if !TOUCH_CALIB_MODE
@@ -181,6 +191,7 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
 
         // Прямая запись в панель допустима только когда SPI1 свободен:
         // во время DMA-передачи полосы кадра она испортила бы поток.
+#if TOUCH_DRAW_DOTS
         if (!lvgl_flush_busy()) {
           for (int dy = 0; dy < CALIBRATION_CURRENT_DOT_SIZE; dy++) {
             for (int dx = 0; dx < CALIBRATION_CURRENT_DOT_SIZE; dx++) {
@@ -194,10 +205,11 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
           }
         }
 
-        // Send coordinates + pressure via UART
+#endif
+        // Send coordinates + pressure via UART (with tick)
         char uart_buf[128];
-        sprintf(uart_buf, "RAW: X=%u, Y=%u | CAL: X=%ld, Y=%ld | PRESS=%u\r\n",
-                x_raw, y_raw, x, y, pressure);
+        sprintf(uart_buf, "RAW: t=%lu X=%u, Y=%u | CAL: X=%ld, Y=%ld | PRESS=%u\r\n",
+                (unsigned long)HAL_GetTick(), x_raw, y_raw, x, y, pressure);
         HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
       }
     } else {

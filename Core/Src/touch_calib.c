@@ -17,6 +17,7 @@
 #include "config.h"
 #include "touchscreen.h"
 #include "touch_grid.h"
+#include "ui_menu.h"
 #include "usart.h"
 
 #include <math.h>
@@ -42,6 +43,8 @@ static lv_obj_t *tgt_obj[CAL_POINTS];
 static lv_obj_t *dot_obj;
 static lv_obj_t *hint_label;
 static uint32_t  dump_ts;
+static uint32_t  last_touch_ms;   /* для автовыхода по бездействию */
+static uint8_t   exit_armed;
 
 static void uart_send(const char *s)
 {
@@ -243,10 +246,21 @@ static void cal_timer_cb(lv_timer_t *t)
         dump_grid();
     }
 
+    /* Автовыход: калибровка ничего не сохраняет во флеш (данные только
+     * печатаются в UART), поэтому выход безопасен в любой момент.
+     * Если долго нет касаний — возвращаемся в меню. */
+    if (exit_armed && (now_ms - last_touch_ms) >= TOUCH_CALIB_EXIT_IDLE_MS) {
+        exit_armed = 0;
+        uart_send("CAL: бездействие — выход в меню без сохранения\r\n");
+        ui_show_menu();
+        return;
+    }
+
     uint8_t pressed = (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_9) == GPIO_PIN_RESET);
     if (!pressed) { was_pressed = 0; return; }
     if (was_pressed) return;
     was_pressed = 1;
+    last_touch_ms = now_ms;
 
     int32_t xr, yr;
     if (!sample_raw(&xr, &yr)) return;
@@ -317,11 +331,15 @@ void create_touch_calib_screen(void)
     cal_idx = 0;
     cal_state = 0;
     was_pressed = 0;
+    last_touch_ms = HAL_GetTick();
+    exit_armed = 1;
     highlight_target();
 
     uart_printf("\r\nCAL: сетка %dx%d = %d точек, по строкам сверху вниз, слева-направо\r\n",
                 TG_NX, TG_NY, CAL_POINTS);
     uart_send("CAL: красная цель — текущая, зелёные — снятые\r\n");
+    uart_printf("CAL: выход в меню — бездействие %d с (данные только в UART, "
+                "во флеш ничего не пишется)\r\n", TOUCH_CALIB_EXIT_IDLE_MS / 1000);
 
-    lv_timer_create(cal_timer_cb, 20, NULL);
+    ui_register_mode_timer(lv_timer_create(cal_timer_cb, 20, NULL));
 }

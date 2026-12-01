@@ -8,8 +8,7 @@
 
 #include "config.h"
 
-#if CURRENT_SCREEN_ID == SCREEN_ID_KEYBOARD
+/* Экран собирается всегда: режим выбирается в рантайме через меню. */
 void create_keyboard_screen(void);
-#endif
 
 #endif /* KEYBOARD_SCREEN_H */
