@@ -79,8 +79,8 @@ static void cube_draw_cb(lv_event_t *e)
             lv_draw_line_dsc_t dsc;
             lv_draw_line_dsc_init(&dsc);
             dsc.width = ANIM_LINE_WIDTH;
-            dsc.round_start = false;
-            dsc.round_end = false;
+            dsc.round_start = ANIM_LINE_ROUNDED;
+            dsc.round_end   = ANIM_LINE_ROUNDED;
             dsc.raw_end = true;          /* без перпендикулярных «заглушек» */
             dsc.color = col;
             dsc.p1.x = xa; dsc.p1.y = ya;
