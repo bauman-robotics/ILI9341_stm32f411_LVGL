@@ -22,8 +22,11 @@ LV_FONT_DECLARE(lv_font_cyr14);
 #define UI_TIMERS_MAX 8
 static lv_timer_t *mode_timers[UI_TIMERS_MAX];
 
+static lv_obj_t *vis_dot;      /* маркер эмулированного касания */
+
 static lv_font_t menu_font;
 static uint8_t   menu_font_ready;
+
 
 void ui_register_mode_timer(lv_timer_t *t)
 {
@@ -38,6 +41,7 @@ static void ui_reset_screen(void)
     /* Экран удаляется — приёмник UART-текста мог указывать на его объект.
      * Без этого после перехода приходил бы текст в освобождённую память. */
     chat_set_sink(NULL);
+    vis_dot = NULL;      /* объект удалён вместе с экраном */
     for (int i = 0; i < UI_TIMERS_MAX; i++) {
         if (mode_timers[i]) {
             lv_timer_delete(mode_timers[i]);
@@ -165,9 +169,13 @@ void ui_show_keyboard(void)
 
 /* --------------------------------------------------------------------------
  * Визуализация эмулированного касания
+ *
+ * Маркер — дочерний объект активного экрана. На этой сборке LVGL объект
+ * на lv_layer_top() создавался с верными координатами, но в кадр не попадал,
+ * поэтому верхний слой не используем.
  * ------------------------------------------------------------------------ */
-#define VIS_DOT_SIZE  14
-#define VIS_HOLD_MS   700
+#define VIS_DOT_SIZE  10
+#define VIS_HOLD_MS   1500
 
 static lv_obj_t   *vis_dot;
 static lv_timer_t *vis_timer;
@@ -183,17 +191,18 @@ static void vis_hide_cb(lv_timer_t *t)
 static void vis_create(void)
 {
     if (vis_dot) return;
-    vis_dot = lv_obj_create(lv_layer_top());      /* поверх всех экранов */
+
+    vis_dot = lv_obj_create(lv_screen_active());
     lv_obj_set_size(vis_dot, VIS_DOT_SIZE, VIS_DOT_SIZE);
     lv_obj_set_style_radius(vis_dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_opa(vis_dot, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_color(vis_dot, lv_color_make(255, 0, 0), 0);
-    lv_obj_set_style_border_width(vis_dot, 2, 0);
+    lv_obj_set_style_bg_color(vis_dot, lv_color_make(255, 0, 0), 0);
+    lv_obj_set_style_bg_opa(vis_dot, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(vis_dot, lv_color_white(), 0);
+    lv_obj_set_style_border_width(vis_dot, 1, 0);
     lv_obj_set_style_pad_all(vis_dot, 0, 0);
     lv_obj_remove_flag(vis_dot, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(vis_dot, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(vis_dot, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_move_foreground(vis_dot);
 }
 
 void ui_touch_vis_enable(int on)
@@ -215,9 +224,15 @@ void ui_touch_vis_show(int32_t x, int32_t y)
 {
     if (!vis_on) return;
     vis_create();
+    if (vis_dot == NULL) return;
+
     lv_obj_remove_flag(vis_dot, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(vis_dot);
-    lv_obj_set_pos(vis_dot, x - VIS_DOT_SIZE / 2, y - VIS_DOT_SIZE / 2);
+
+    /* translate вместо set_pos: раскладка слоя/экрана перебивает позицию */
+    lv_obj_align(vis_dot, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_set_style_translate_x(vis_dot, x - VIS_DOT_SIZE / 2, 0);
+    lv_obj_set_style_translate_y(vis_dot, y - VIS_DOT_SIZE / 2, 0);
     lv_obj_invalidate(vis_dot);
 
     if (vis_timer) lv_timer_delete(vis_timer);
