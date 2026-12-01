@@ -308,6 +308,7 @@ npx lv_font_conv@1.5.2 --no-compress --bpp 4 --size 18 \
 | [info/36_uart_protocol.md](info/36_uart_protocol.md) | команды, эмуляция касаний, текстовое окно |
 | [info/37_autonomous_demo.md](info/37_autonomous_demo.md) | автономное демо и его ловушки |
 | [info/38_usb_cdc.md](info/38_usb_cdc.md) | USB CDC вместо UART: скорость, энергопотребление, флаг интерфейса |
+| [info/39_resources_free.md](info/39_resources_free.md) | свободные ресурсы по конфигурациям, что ещё можно освободить |
 
 Сценарий показа с компьютера — `demo/demo_play.py` в корне проекта
 (проигрывает те же сцены по UART, подписи можно править на лету).
