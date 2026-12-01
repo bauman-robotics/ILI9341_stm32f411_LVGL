@@ -140,6 +140,18 @@ static void bin_dispatch(const uint8_t *p, int n)
         break;
 #endif /* ENABLE_IMAGE_MODE */
 
+    case BIN_OP_CMD: {
+        /* Текст команды пришёл COBS-кадром — разбираем как обычную строку. */
+        char buf[192];
+        int len = n - 1;
+        if (len > (int)sizeof(buf) - 1) len = (int)sizeof(buf) - 1;
+        memcpy(buf, p + 1, (size_t)len);
+        buf[len] = '\0';
+        chat_handle_cmd(buf);
+        bin_reply(BIN_OP_CMD, 0, NULL, 0);
+        break;
+    }
+
     case BIN_OP_TEXT:
         chat_show_text((const char *)(p + 1));
         break;

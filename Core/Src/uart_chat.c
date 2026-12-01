@@ -273,6 +273,11 @@ static void handle_cmd(const char *cmd)
     if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
 }
 
+void chat_handle_cmd(const char *cmd)
+{
+    handle_cmd(cmd);
+}
+
 void chat_send_raw(const uint8_t *data, uint32_t len)
 {
 #if ENABLE_USB_CDC

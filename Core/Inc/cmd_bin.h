@@ -21,6 +21,7 @@
 #define BIN_OP_IMG_DATA  0x03   /* сырые байты RGB565                */
 #define BIN_OP_IMG_END   0x04   /* завершить картинку                */
 #define BIN_OP_TEXT      0x05   /* utf-8 текст в окно                */
+#define BIN_OP_CMD       0x06   /* utf-8 команда (без префикса CMD:) */
 
 /* Размер полезной нагрузки кадра */
 #define BIN_MAX_PAYLOAD  1088

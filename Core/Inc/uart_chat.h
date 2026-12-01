@@ -23,6 +23,9 @@ void chat_init(void);
 void chat_set_sink(lv_obj_t *ta);
 
 /* Разбор принятого. Вызывать из главного цикла. */
+/* Выполнить команду (строка без префикса CMD:). Нужна бинарному протоколу. */
+void chat_handle_cmd(const char *cmd);
+
 /* Отправить сырые байты хосту по активному интерфейсу. */
 void chat_send_raw(const uint8_t *data, uint32_t len);
 
