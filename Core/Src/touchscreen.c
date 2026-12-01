@@ -5,6 +5,7 @@
 
 #include "touchscreen.h"
 #include "spi.h"
+#include "touch_grid.h"
 
 // XPT2046 команды
 #define CMD_X_READ  0x90  // Чтение X координаты (12 бит)
@@ -20,6 +21,132 @@
 #define Y_MAX 29952  // Максимальное Y из логов
 #define DISPLAY_WIDTH  320
 #define DISPLAY_HEIGHT 240
+
+/* ---------------------------------------------------------------------------
+ * Фильтрация отсчётов АЦП.
+ *
+ * Одиночный отсчёт давал разброс до 4000 единиц (~35 px по Y): при
+ * неподвижном пальце кластер точек разъезжался на 87 px. Берём медиану
+ * из нескольких отсчётов и отбрасываем первый после переключения канала.
+ * ------------------------------------------------------------------------- */
+static uint16_t Touchscreen_ReadADC(uint8_t channel);   /* определена ниже */
+
+static uint16_t touch_median(uint8_t channel)
+{
+    enum { N = 7 };
+    uint16_t v[N];
+
+    (void)Touchscreen_ReadADC(channel);      /* первый отсчёт — на прогрев */
+
+    for (int i = 0; i < N; i++) {
+        v[i] = Touchscreen_ReadADC(channel);
+        for (volatile int d = 0; d < 60; d++) { }   /* пауза ~1-2 мкс между пробами */
+    }
+
+    for (int i = 1; i < N; i++) {            /* сортировка вставками */
+        uint16_t k = v[i];
+        int j = i - 1;
+        while (j >= 0 && v[j] > k) { v[j + 1] = v[j]; j--; }
+        v[j + 1] = k;
+    }
+    return v[N / 2];                          /* медиана */
+}
+
+/* ---------------------------------------------------------------------------
+ * Калибровка: билинейная интерполяция по сетке 3x3.
+ *
+ * Аффинная модель (sx = a*xr + b*yr + c) давала RMS 10.5 px и заметный уход
+ * на правой стороне, усиливающийся книзу: сырые отсчёты по Y гуляют вдоль
+ * строки (+3434 сверху, -1074 снизу). Билинейная интерполяция по девяти
+ * измеренным узлам проходит через них точно, а внутри ячеек линейна.
+ *
+ * Узлы измерены на этой панели экраном CAL (targets 3x3).
+ * ------------------------------------------------------------------------- */
+#define CAL_NX TG_NX
+#define CAL_NY TG_NY
+
+/* координаты узлов — из touch_grid.h (единый источник правды) */
+
+/* Сырые отсчёты в узлах: cal_rx[j][i], cal_ry[j][i] (j — строка по Y).
+ * Измерено на экране калибровки (сетка 5x4, 20 точек, targets из touch_grid.h). */
+static const float cal_rx[CAL_NY][CAL_NX] = {
+    { 30584.0f, 23738.0f, 17002.0f,  9906.0f, 3178.0f },
+    { 30173.0f, 23717.0f, 16845.0f,  9688.0f, 3008.0f },
+    { 29941.0f, 23672.0f, 16770.0f,  9730.0f, 3181.0f },
+    { 30658.0f, 23634.0f, 16677.0f,  9624.0f, 3045.0f },
+};
+static const float cal_ry[CAL_NY][CAL_NX] = {
+    { 29261.0f, 28845.0f, 29096.0f, 28930.0f, 29061.0f },
+    { 20656.0f, 20642.0f, 20610.0f, 20429.0f, 20242.0f },
+    { 12122.0f, 11989.0f, 11856.0f, 11568.0f, 11794.0f },
+    {  3208.0f,  3728.0f,  3544.0f,  3501.0f,  3280.0f },
+};
+
+/* стартовое приближение для обратного преобразования (МНК-аффинность) */
+#define CAL_A (-0.010958f)
+#define CAL_B ( 0.000062f)
+#define CAL_C (342.405f)
+#define CAL_D ( 0.000079f)
+#define CAL_E (-0.008580f)
+#define CAL_F (257.589f)
+
+/* экран -> сырые: точная билинейная интерполяция (за краями — линейное
+ * продолжение, u/v выходят за [0,1]) */
+static void cal_screen_to_raw(float sx, float sy, float *rx, float *ry)
+{
+    int i = 0, j = 0;
+    while (i < CAL_NX - 2 && sx > (float)tg_x[i + 1]) i++;
+    while (j < CAL_NY - 2 && sy > (float)tg_y[j + 1]) j++;
+
+    float u = (sx - (float)tg_x[i]) / (float)(tg_x[i + 1] - tg_x[i]);
+    float v = (sy - (float)tg_y[j]) / (float)(tg_y[j + 1] - tg_y[j]);
+
+    *rx = (1.0f - u) * (1.0f - v) * cal_rx[j][i]
+        + u * (1.0f - v) * cal_rx[j][i + 1]
+        + (1.0f - u) * v * cal_rx[j + 1][i]
+        + u * v * cal_rx[j + 1][i + 1];
+
+    *ry = (1.0f - u) * (1.0f - v) * cal_ry[j][i]
+        + u * (1.0f - v) * cal_ry[j][i + 1]
+        + (1.0f - u) * v * cal_ry[j + 1][i]
+        + u * v * cal_ry[j + 1][i + 1];
+}
+
+/* сырые -> экран: метод Ньютона по численному якобиану (2-3 итерации) */
+static void cal_raw_to_screen(float rx, float ry, float *sx_out, float *sy_out)
+{
+    /* начальное приближение по аффинной модели */
+    float sx = CAL_A * rx + CAL_B * ry + CAL_C;
+    float sy = CAL_D * rx + CAL_E * ry + CAL_F;
+
+    for (int it = 0; it < 4; it++) {
+        float fx, fy, fx1, fy1, fx2, fy2;
+        float h = 0.5f;
+
+        cal_screen_to_raw(sx, sy, &fx, &fy);
+        cal_screen_to_raw(sx + h, sy, &fx1, &fy1);
+        cal_screen_to_raw(sx, sy + h, &fx2, &fy2);
+
+        float j11 = (fx1 - fx) / h, j21 = (fy1 - fy) / h;   /* d/dsx */
+        float j12 = (fx2 - fx) / h, j22 = (fy2 - fy) / h;   /* d/dsy */
+
+        float ex = rx - fx, ey = ry - fy;
+        float det = j11 * j22 - j12 * j21;
+        if (det > -1e-6f && det < 1e-6f) break;
+
+        float dsx = ( ex * j22 - ey * j12) / det;
+        float dsy = (-ex * j21 + ey * j11) / det;
+
+        sx += dsx;
+        sy += dsy;
+
+        if (dsx * dsx + dsy * dsy < 0.01f) break;
+    }
+
+    *sx_out = sx;
+    *sy_out = sy;
+}
+
 
 // CS пин
 #define TS_CS_PORT GPIOB
@@ -91,19 +218,15 @@ uint8_t Touchscreen_ReadXY(int32_t *x, int32_t *y) {
         return 0; // Нет касания
     }
 
-    // Чтение сырых значений
-    uint16_t x_raw = Touchscreen_ReadADC(CMD_X_READ);
-    uint16_t y_raw = Touchscreen_ReadADC(CMD_Y_READ);
+    // Чтение сырых значений (медиана из 7 отсчётов на канал)
+    uint16_t x_raw = touch_median(CMD_X_READ);
+    uint16_t y_raw = touch_median(CMD_Y_READ);
 
-    // Калибровка для touchscreen с началом координат в правом нижнем углу
-    // Левый верхний угол дисплея (0,0) соответствует максимальным значениям touchscreen
-    if (x_raw < X_MIN) x_raw = X_MIN;
-    if (x_raw > X_MAX) x_raw = X_MAX;
-    *x = DISPLAY_WIDTH - 1 - (int32_t)((x_raw - X_MIN) * DISPLAY_WIDTH / (X_MAX - X_MIN));
-
-    if (y_raw < Y_MIN) y_raw = Y_MIN;
-    if (y_raw > Y_MAX) y_raw = Y_MAX;
-    *y = DISPLAY_HEIGHT - 1 - (int32_t)((y_raw - Y_MIN) * DISPLAY_HEIGHT / (Y_MAX - Y_MIN));
+    // Билинейная калибровка по сетке 3x3 (см. cal_* выше)
+    float sx, sy;
+    cal_raw_to_screen((float)x_raw, (float)y_raw, &sx, &sy);
+    *x = (int32_t)(sx + 0.5f);
+    *y = (int32_t)(sy + 0.5f);
 
     // Ограничение диапазона
     if (*x < 0) *x = 0;
@@ -176,6 +299,10 @@ void Touchscreen_TestReadRaw(uint16_t *x_raw, uint16_t *y_raw) {
         return;
     }
 
-    *x_raw = Touchscreen_ReadADC(CMD_X_READ);
-    *y_raw = Touchscreen_ReadADC(CMD_Y_READ);
+    /* ВАЖНО: тот же путь, что и в Touchscreen_ReadXY (медиана 7).
+     * Раньше здесь были одиночные отсчёты, и калибровка снималась «грязными»
+     * значениями, а применялась к «чистым» — отсюда систематический сдвиг
+     * по диагонали (левый верх / правый низ). */
+    *x_raw = touch_median(CMD_X_READ);
+    *y_raw = touch_median(CMD_Y_READ);
 }

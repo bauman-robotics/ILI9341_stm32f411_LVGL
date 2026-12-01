@@ -37,6 +37,7 @@
 #include "touchscreen_calibration_screen.h"
 #include "color_test_screen.h"
 #include "anim_test_screen.h"
+#include "touch_calib.h"
 #include "config.h"
 
 // Include touchscreen calibration config for dot size and colors
@@ -137,6 +138,8 @@ int main(void)
 #elif CURRENT_SCREEN_ID == SCREEN_ID_COLOR_TEST
   create_color_test_screen();
   color_test_report();
+#elif CURRENT_SCREEN_ID == SCREEN_ID_TOUCH_CALIB
+  create_touch_calib_screen();
 #else
   create_clock_screen();
 #endif
@@ -154,6 +157,7 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
     /* Handle LVGL tasks */
     lv_timer_handler();
 
+#if !TOUCH_CALIB_MODE
     // Touchscreen testing - LED по T_IRQ (PB9)
     // T_IRQ низкий = касание (инвертированная логика)
     if (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_9) == GPIO_PIN_RESET) {
@@ -200,6 +204,7 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
       // Turn LED OFF when T_IRQ is HIGH (no touch)
       HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
     }
+#endif /* !TOUCH_CALIB_MODE */
 
     lvgl_perf_tick();   // телеметрия раз в секунду + замер полного кадра
     /* 1 мс вместо прежних 5: замер показал, что полный кадр при 1 мс — 38 мс,

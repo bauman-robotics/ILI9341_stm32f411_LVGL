@@ -19,6 +19,7 @@
 // #define ACTIVE_SCREEN_TOUCHSCREEN_CALIBRATION  // Touchscreen calibration screen
 #define ACTIVE_SCREEN_CLOCK         // Digital clock screen (create_clock_screen)
 // #define ACTIVE_SCREEN_COLOR_TEST    // Диагностика цветов: 8 эталонных полос
+// #define ACTIVE_SCREEN_TOUCH_CALIB   // калибровка тачскрина (сетка 5x4)
 
 /* Screen IDs for internal use */
 #define SCREEN_ID_COUNTER      0
@@ -28,6 +29,7 @@
 #define SCREEN_ID_TOUCHSCREEN_CALIBRATION 4  // Touchscreen calibration screen
 #define SCREEN_ID_CLOCK        5  // Digital clock screen
 #define SCREEN_ID_COLOR_TEST   6  // Color test screen
+#define SCREEN_ID_TOUCH_CALIB  7  // 4-точечная калибровка тача
 
 /* Current active screen determination */
 #if defined(ACTIVE_SCREEN_COUNTER)
@@ -62,6 +64,10 @@
     #define CURRENT_SCREEN_ID    SCREEN_ID_COLOR_TEST
     #define CURRENT_SCREEN_NAME  "Color Test Screen"
 
+#elif defined(ACTIVE_SCREEN_TOUCH_CALIB)
+    #define CURRENT_SCREEN_ID    SCREEN_ID_TOUCH_CALIB
+    #define CURRENT_SCREEN_NAME  "Touch Calibration Screen"
+
 #else
     #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"
 #endif
@@ -69,7 +75,7 @@
 /* Demo-анимация: вращающийся 3D-куб с полной перерисовкой экрана каждый кадр.
  * 1 — вместо выбранного ниже экрана запускается анимация (замер FPS),
  * 0 — обычный экран. Период кадра: 16 мс -> до ~60 FPS, 33 мс -> до ~30 FPS. */
-#define ENABLE_ANIM_CUBE   1
+#define ENABLE_ANIM_CUBE   0
 #define ANIM_PERIOD_MS     16
 /* 1 — инвалидировать весь экран каждый кадр (худший случай для тракта),
  * 0 — только объект куба (он и так на весь экран, разница минимальна) */
@@ -86,6 +92,14 @@
 /* «Фокусное расстояние»: задаёт размер куба на экране. Стоимость рендера
  * линий ~ площадь их bounding box, поэтому маленький куб заметно быстрее. */
 #define ANIM_FOCAL_PX      170
+
+/* В режиме калибровки обработка тача из main.c отключается: иначе она
+ * рисует точки по старой (неверной) формуле и мешает сбору отсчётов. */
+#if defined(ACTIVE_SCREEN_TOUCH_CALIB)
+    #define TOUCH_CALIB_MODE  1
+#else
+    #define TOUCH_CALIB_MODE  0
+#endif
 
 /* Feature Enable Macros */
 #define ENABLE_COUNTER_UPDATE     1  // Enable counter increment in SysTick
