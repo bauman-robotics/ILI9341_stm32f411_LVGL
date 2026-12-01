@@ -40,6 +40,7 @@
 #include "touch_calib.h"
 #include "ui_menu.h"
 #include "uart_chat.h"
+#include "ui_image.h"
 #include "usb_device.h"
 #include "config.h"
 
@@ -176,12 +177,20 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
   {
     /* Handle LVGL tasks */
     chat_poll();   /* принятый по UART текст -> в поле ввода */
-    lv_timer_handler();
+    /* Пока идёт вывод картинки, LVGL не трогаем: любая его перерисовка
+     * закрасит полосы, которые пишутся прямо в панель. */
+    if (!ui_image_active()) lv_timer_handler();
 
 #if !TOUCH_CALIB_MODE
     // Touchscreen testing - LED по T_IRQ (PB9)
     // T_IRQ низкий = касание (инвертированная логика)
     if (HAL_GPIO_ReadPin(GPIOB, GPIO_PIN_9) == GPIO_PIN_RESET) {
+      /* выход из режима картинки по касанию */
+      if (ui_image_active()) {
+        ui_image_close();
+        ui_show_menu();
+      }
+
       // Turn LED ON when T_IRQ is LOW (touch detected)
       HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
 

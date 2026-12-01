@@ -18,6 +18,7 @@ extern "C" {
 #endif
 
 void ui_show_menu(void);
+void ui_show_image(void);
 void ui_show_clock(void);
 void ui_show_cube(void);
 void ui_show_keyboard(void);

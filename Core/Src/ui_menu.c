@@ -4,6 +4,7 @@
  */
 
 #include "ui_menu.h"
+#include "ui_image.h"
 #include "lvgl.h"
 #include "config.h"
 #include "usart.h"
@@ -55,6 +56,7 @@ void ui_register_mode_timer(lv_timer_t *t)
 
 static void ui_reset_screen(void)
 {
+    ui_image_close();   /* картинка рисуется мимо LVGL — закрыть перед сменой экрана */
     /* Экран удаляется — приёмник UART-текста мог указывать на его объект.
      * Без этого после перехода приходил бы текст в освобождённую память. */
     chat_set_sink(NULL);
@@ -91,6 +93,7 @@ static void menu_item_cb(lv_event_t *e)
         case 3: ui_show_calib_menu(); break;
         case 4: ui_show_bigtext();     break;
         case 5: ui_demo_start();       break;
+        case 6: ui_show_image();       break;
         default: break;
     }
 }
@@ -152,6 +155,7 @@ void ui_show_menu(void)
     menu_add_item(scr, "Калибровка тача", 3, 126);
     menu_add_item(scr, "Большой текст",  4, 158);
     menu_add_item(scr, "Демо",           5, 190);
+    menu_add_item(scr, "Картинка",       6, 222);
 }
 
 /* --------------------------------------------------------------------------
@@ -163,6 +167,14 @@ static void menu_btn_cb(lv_event_t *e)
 {
     (void)e;
     ui_show_menu();
+}
+
+/* Режим «Картинка»: полосы приходят по COBS и пишутся прямо в панель.
+ * Выход — касание экрана (см. main.c). */
+void ui_show_image(void)
+{
+    ui_reset_screen();
+    ui_image_begin(320, 240);   /* чёрный экран, ждём данные */
 }
 
 static void add_menu_button(void)

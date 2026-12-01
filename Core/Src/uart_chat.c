@@ -25,7 +25,7 @@
 /* 512000 бод = ~51200 байт/с, а полная перерисовка экрана занимает ~37 мс.
  * На 256 байтах буфер переполнялся за 5 мс, и при выводе текста во время
  * отрисовки терялись байты (в логе появлялись битые символы). */
-#define RX_RING 4096
+#define RX_RING           8192
 
 static volatile uint8_t  ring[RX_RING];
 static volatile uint16_t ring_head;
@@ -94,6 +94,8 @@ void chat_set_sink(lv_obj_t *ta)
 
 /* Команды по UART: строка "CMD:<режим>" переключает экран.
  * Пишем в лог, чтобы было видно, что команда принята. */
+static void chat_poll_body(void);
+
 static void handle_cmd(const char *cmd)
 {
     const char *name = "?";
@@ -188,6 +190,14 @@ static void handle_cmd(const char *cmd)
         return;
     }
     /* --- картинка: текстовые обёртки (hex, медленно; основной путь — COBS) --- */
+    if (strncmp(cmd, "fillcolor", 9) == 0) {
+        int v = 0;
+        if (sscanf(cmd + 9, "%x", &v) == 1) {
+            ui_image_fill_screen((uint16_t)v);
+            chat_send("[IMG] fill ok\r\n");
+        }
+        return;
+    }
     if (strncmp(cmd, "imgbegin", 8) == 0) {
         int w = 0, h = 0;
         if (sscanf(cmd + 8, "%d %d", &w, &h) == 2) {
@@ -277,6 +287,12 @@ void chat_send_raw(const uint8_t *data, uint32_t len)
 
 void chat_poll(void)
 {
+    chat_poll_body();
+    if (ui_image_pending()) ui_image_flush_pending();
+}
+
+static void chat_poll_body(void)
+{
     static char line[128];
     static int  len;
 
@@ -303,6 +319,8 @@ void chat_poll(void)
         if (cmd_bin_active()) {
             cmd_bin_byte((uint8_t)c);
             len = 0;
+            /* полоса набрана — сначала отрисуем, иначе кольцо переполнится */
+            if (ui_image_pending()) break;
             continue;
         }
         if (c == '\0') {
