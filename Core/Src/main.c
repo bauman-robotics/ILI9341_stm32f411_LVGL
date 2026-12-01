@@ -40,6 +40,7 @@
 #include "touch_calib.h"
 #include "ui_menu.h"
 #include "uart_chat.h"
+#include "usb_device.h"
 #include "config.h"
 
 // Include touchscreen calibration config for dot size and colors
@@ -112,6 +113,7 @@ int main(void)
   MX_USART1_UART_Init();
   chat_init();   /* приём текста от хоста (диалог) */
   MX_USB_OTG_FS_PCD_Init();
+  MX_USB_DEVICE_Init();   /* CDC-ACM: виртуальный COM-порт */
 
   // Initialize display
   ILI9341_Init();

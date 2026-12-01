@@ -28,6 +28,10 @@ void chat_poll(void);
 /* Показать строку в текущем текстовом окне (без UART) — для автономного демо. */
 void chat_show_text(const char *text);
 
+/* Буферизовать принятые байты (из CDC-колбэка или другого источника).
+ * Разбор и вывод в LVGL происходят в главном цикле, в chat_poll(). */
+void chat_feed(const uint8_t *data, uint32_t len);
+
 /* Отправить строку хосту в виде "MSG: <text>\r\n". */
 void chat_send(const char *text);
 

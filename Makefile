@@ -61,6 +61,14 @@ Core/Src/uart_chat.c \
 Core/Src/ui_demo.c \
 Core/Src/touch_test.c \
 Core/Src/config_store.c \
+Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_core.c \
+Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ctlreq.c \
+Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ioreq.c \
+Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Src/usbd_cdc.c \
+USB_DEVICE/App/usbd_desc.c \
+USB_DEVICE/App/usbd_cdc_if.c \
+USB_DEVICE/App/usb_device.c \
+USB_DEVICE/Target/usbd_conf.c \
 Core/Src/stm32f4xx_it.c \
 Core/Src/stm32f4xx_hal_msp.c \
 Core/Src/stm32f4xx_hal_timebase_tim.c \
@@ -151,6 +159,11 @@ C_DEFS =  \
 AS_INCLUDES = 
 
 # C includes
+CUSB_INC = -IMiddlewares/ST/STM32_USB_Device_Library/Core/Inc \
+           -IMiddlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc \
+           -IUSB_DEVICE/App \
+           -IUSB_DEVICE/Target
+
 C_INCLUDES =  \
 -ICore/Inc \
 -IDrivers/STM32F4xx_HAL_Driver/Inc \
@@ -163,7 +176,7 @@ C_INCLUDES =  \
 # compile gcc flags
 ASFLAGS = $(MCU) $(AS_DEFS) $(AS_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
 
-CFLAGS += $(MCU) $(C_DEFS) $(C_INCLUDES) $(OPT) -Wall -fdata-sections -ffunction-sections
+CFLAGS += $(MCU) $(C_DEFS) $(C_INCLUDES) $(CUSB_INC) $(OPT) -Wall -fdata-sections -ffunction-sections
 
 ifeq ($(DEBUG), 1)
 CFLAGS += -g -gdwarf-2
