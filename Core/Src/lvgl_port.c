@@ -10,6 +10,8 @@
 #include "spi.h"  // For hspi1
 #include <stdio.h>  // For sprintf
 #include "config_clock.h"  // Clock configuration
+
+LV_FONT_DECLARE(lv_font_clock48);   /* сабсет цифр для часов */
 #include "ui_menu.h"
 #include "usart.h"         // huart1 — телеметрия производительности
 

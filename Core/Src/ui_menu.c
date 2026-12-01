@@ -14,7 +14,10 @@
 #include "touch_calib.h"
 #include "uart_chat.h"
 #include "color_test_screen.h"
-#include "ui_demo.h"        /* create_touch_calib_screen */
+#include "ui_demo.h"
+#include "touch_test.h"
+#include "touchscreen.h"
+#include "config_store.h"        /* create_touch_calib_screen */
 
 #include <stdio.h>
 #include <string.h>
@@ -85,7 +88,7 @@ static void menu_item_cb(lv_event_t *e)
         case 0: ui_show_clock();       break;
         case 1: ui_show_cube();        break;
         case 2: ui_show_keyboard();    break;
-        case 3: ui_show_touch_calib(); break;
+        case 3: ui_show_calib_menu(); break;
         case 4: ui_show_bigtext();     break;
         case 5: ui_demo_start();       break;
         default: break;
@@ -299,6 +302,93 @@ void ui_touch_vis_show(int32_t x, int32_t y, uint32_t hold_ms)
     }
 }
 
+/* --------------------------------------------------------------------------
+ * Подменю калибровки: заводская / калибровать / тест / сброс
+ * ------------------------------------------------------------------------ */
+static lv_obj_t *calib_src_label;
+
+static void calib_status_refresh(void)
+{
+    if (calib_src_label == NULL) return;
+    int user = Touchscreen_CalIsUser();
+    lv_label_set_text(calib_src_label, user ? "текущая: пользовательская"
+                                            : "текущая: заводская");
+    lv_obj_set_style_text_color(calib_src_label,
+        user ? lv_color_make(0, 255, 102) : UI_TEXT_DIM, 0);
+}
+
+static void calib_sub_cb(lv_event_t *e)
+{
+    intptr_t id = (intptr_t)lv_event_get_user_data(e);
+    switch (id) {
+    case 0:   /* калибровать */
+        ui_show_touch_calib();
+        break;
+    case 1:   /* тест */
+        ui_show_touch_test();
+        break;
+    case 2:   /* сброс к заводской */
+        cfg_cal_erase();
+        Touchscreen_CalUseDefault();
+        ui_log("CALIB reset to default");
+        calib_status_refresh();
+        break;
+    default:
+        break;
+    }
+}
+
+static lv_obj_t *calib_add_item(lv_obj_t *parent, const char *text, intptr_t id, int32_t y)
+{
+    lv_obj_t *btn = lv_button_create(parent);
+    lv_obj_set_size(btn, 260, 34);
+    lv_obj_set_pos(btn, 30, y);
+    lv_obj_set_style_bg_color(btn, UI_CARD, 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(btn, 10, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_color(btn, UI_BORDER, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_bg_color(btn, UI_PRESSED, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(btn, calib_sub_cb, LV_EVENT_CLICKED, (void *)id);
+
+    lv_obj_t *lbl = lv_label_create(btn);
+    lv_label_set_text(lbl, text);
+    lv_obj_set_style_text_font(lbl, &menu_font_small, 0);
+    lv_obj_set_style_text_color(lbl, UI_TEXT, 0);
+    lv_obj_center(lbl);
+    return btn;
+}
+
+void ui_show_calib_menu(void)
+{
+    ui_reset_screen();
+    ui_log("CALIB MENU");
+
+    menu_fonts_init();
+
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_set_style_bg_color(scr, UI_BG, 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+
+    lv_obj_t *title = lv_label_create(scr);
+    lv_label_set_text(title, "КАЛИБРОВКА ТАЧА");
+    lv_obj_set_style_text_font(title, &menu_font, 0);
+    lv_obj_set_style_text_color(title, UI_TEXT, 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 8);
+
+    calib_src_label = lv_label_create(scr);
+    lv_obj_set_style_text_font(calib_src_label, &menu_font_small, 0);
+    lv_obj_align(calib_src_label, LV_ALIGN_TOP_MID, 0, 34);
+    calib_status_refresh();
+
+    calib_add_item(scr, "Калибровать",      0, 64);
+    calib_add_item(scr, "Тест калибровки",  1, 106);
+    calib_add_item(scr, "Сброс к заводской", 2, 148);
+
+    add_menu_button();
+}
+
 /* Полноэкранное текстовое окно: сюда пишет и UART, и его же можно читать.
  * Выход — касание в любом месте экрана. */
 static void bigtext_exit_cb(lv_event_t *e)
@@ -344,6 +434,14 @@ void ui_show_colors(void)
     ui_reset_screen();
     ui_log("COLORS");
     create_color_test_screen();
+    add_menu_button();
+}
+
+void ui_show_touch_test(void)
+{
+    ui_reset_screen();
+    ui_log("TOUCH_TEST");
+    create_touch_test_screen();
     add_menu_button();
 }
 

@@ -53,11 +53,14 @@ Core/Src/color_test_screen.c \
 Core/Src/anim_test_screen.c \
 Core/Src/touch_calib.c \
 Core/Src/lv_font_cyr14.c \
+Core/Src/lv_font_clock48.c \
 Core/Src/lv_font_week30.c \
 Core/Src/lv_font_menu18.c \
 Core/Src/ui_menu.c \
 Core/Src/uart_chat.c \
 Core/Src/ui_demo.c \
+Core/Src/touch_test.c \
+Core/Src/config_store.c \
 Core/Src/stm32f4xx_it.c \
 Core/Src/stm32f4xx_hal_msp.c \
 Core/Src/stm32f4xx_hal_timebase_tim.c \

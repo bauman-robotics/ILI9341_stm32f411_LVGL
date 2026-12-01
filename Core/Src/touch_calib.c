@@ -295,7 +295,21 @@ static void cal_timer_cb(lv_timer_t *t)
             if (compute_calibration()) {
                 cal_state = 1;
                 uart_send("CAL: все точки собраны\r\n");
-                uart_send("CAL: зашейте таблицу в touchscreen.c и перепрошейте\r\n");
+
+                /* Складываем сетку 5x4 из собранных отсчётов и пишем во флеш:
+                 * порядок обхода — по строкам, так что k = j*TG_NX + i. */
+                float grx[TG_NY][TG_NX], gry[TG_NY][TG_NX];
+                for (int j = 0; j < TG_NY; j++) {
+                    for (int i = 0; i < TG_NX; i++) {
+                        int k = j * TG_NX + i;
+                        grx[j][i] = (float)raw_x[k];
+                        gry[j][i] = (float)raw_y[k];
+                    }
+                }
+                if (Touchscreen_SaveCalGrid(grx, gry))
+                    uart_send("CAL: калибровка сохранена во флеш (пользовательская)\r\n");
+                else
+                    uart_send("CAL: ERROR не удалось записать калибровку во флеш\r\n");
             } else {
                 uart_send("CAL: ERROR вырожденная сетка, начните заново\r\n");
                 cal_idx = 0;

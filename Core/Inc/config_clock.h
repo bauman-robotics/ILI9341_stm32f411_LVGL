@@ -48,7 +48,7 @@
 
 // Font settings
 #define CLOCK_FONT_SIZE          48 //30 //    // Montserrat 30pt (confirmed available)
-#define CLOCK_FONT               &lv_font_montserrat_48  //lv_font_montserrat_30  // Confirmed available font
+#define CLOCK_FONT               &lv_font_clock48  /* DejaVu 48: только цифры и двоеточие */
 
 // Clock update settings
 #define CLOCK_UPDATE_INTERVAL_MS 1000  // Update every 1 second

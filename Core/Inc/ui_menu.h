@@ -22,6 +22,8 @@ void ui_show_clock(void);
 void ui_show_cube(void);
 void ui_show_keyboard(void);
 void ui_show_touch_calib(void);
+void ui_show_calib_menu(void);
+void ui_show_touch_test(void);
 void ui_show_bigtext(void);
 void ui_show_colors(void);
 

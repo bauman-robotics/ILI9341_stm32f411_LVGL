@@ -11,6 +11,13 @@
 
 // API функции
 void Touchscreen_Init(void);
+
+/* Калибровка: заводская таблица в прошивке, пользовательская — во флеше. */
+int  Touchscreen_CalIsUser(void);        /* 1 — работает пользовательская */
+int  Touchscreen_CalLoadUser(void);      /* загрузить из флеша (0 — нет) */
+void Touchscreen_CalUseDefault(void);    /* вернуться к заводской в RAM */
+int  Touchscreen_SaveCalGrid(const float rx[4][5], const float ry[4][5]);
+void Touchscreen_GetCalGrid(float rx[4][5], float ry[4][5]);
 uint8_t Touchscreen_IsPressed(void);
 uint8_t Touchscreen_ReadXY(int32_t *x, int32_t *y);
 

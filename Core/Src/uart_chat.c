@@ -9,6 +9,8 @@
 #include "lvgl_touchscreen.h"
 #include "lvgl_port.h"   /* clock_set_time/date */
 #include "ui_demo.h"
+#include "touchscreen.h"
+#include "config_store.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -138,6 +140,36 @@ static void handle_cmd(const char *cmd)
         return;
     }
 
+    /* Диагностика энергонезависимой калибровки:
+     *   calsave  — записать текущую таблицу во флеш (проверка записи)
+     *   calreset — стереть пользовательскую, вернуть заводскую
+     *   calinfo  — что сейчас действует и есть ли запись во флеше */
+    if (strcmp(cmd, "calsave") == 0) {
+        float rx[TG_NY][TG_NX], ry[TG_NY][TG_NX];
+        Touchscreen_GetCalGrid(rx, ry);
+        int ok = Touchscreen_SaveCalGrid(rx, ry);
+        char b[80];
+        int n = snprintf(b, sizeof(b), "[CMD] calsave %s (%d байт, сектор 7)\r\n",
+                         ok ? "ok" : "FAIL", CFG_CAL_BYTES);
+        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        return;
+    }
+    if (strcmp(cmd, "calreset") == 0) {
+        cfg_cal_erase();
+        Touchscreen_CalUseDefault();
+        static const char ok[] = "[CMD] calreset ok, снова заводская\r\n";
+        HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
+        return;
+    }
+    if (strcmp(cmd, "calinfo") == 0) {
+        char b[96];
+        int n = snprintf(b, sizeof(b), "[CMD] calib: %s, флеш: %s\r\n",
+                         Touchscreen_CalIsUser() ? "пользовательская" : "заводская",
+                         cfg_cal_present() ? "есть запись" : "пусто");
+        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        return;
+    }
+
     /* визуализация эмулированного касания: dot on|off */
     if (strncmp(cmd, "dot", 3) == 0) {
         const char *arg = cmd + 3;
@@ -154,7 +186,9 @@ static void handle_cmd(const char *cmd)
     else if (strcmp(cmd, "clock") == 0)    { name = "clock";    ui_show_clock(); }
     else if (strcmp(cmd, "cube") == 0)     { name = "cube";     ui_show_cube(); }
     else if (strcmp(cmd, "keyboard") == 0) { name = "keyboard"; ui_show_keyboard(); }
-    else if (strcmp(cmd, "calib") == 0)    { name = "calib";    ui_show_touch_calib(); }
+    else if (strcmp(cmd, "calib") == 0)    { name = "calibmenu"; ui_show_calib_menu(); }
+    else if (strcmp(cmd, "calibrun") == 0) { name = "calib";    ui_show_touch_calib(); }
+    else if (strcmp(cmd, "caltest") == 0)  { name = "caltest";  ui_show_touch_test(); }
     else if (strcmp(cmd, "text") == 0)     { name = "bigtext";  ui_show_bigtext(); }
     else if (strcmp(cmd, "colors") == 0)   { name = "colors";   ui_show_colors(); }
     else if (strcmp(cmd, "demo") == 0)     { name = "demo";     ui_demo_start(); }

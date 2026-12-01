@@ -6,6 +6,9 @@
 #include "touchscreen.h"
 #include "spi.h"
 #include "touch_grid.h"
+#include "config_store.h"
+
+#include <string.h>
 
 // XPT2046 команды
 #define CMD_X_READ  0x90  // Чтение X координаты (12 бит)
@@ -69,18 +72,34 @@ static uint16_t touch_median(uint8_t channel)
 
 /* Сырые отсчёты в узлах: cal_rx[j][i], cal_ry[j][i] (j — строка по Y).
  * Измерено на экране калибровки (сетка 5x4, 20 точек, targets из touch_grid.h). */
-static const float cal_rx[CAL_NY][CAL_NX] = {
+static float cal_rx[CAL_NY][CAL_NX] = {
     { 30584.0f, 23738.0f, 17002.0f,  9906.0f, 3178.0f },
     { 30173.0f, 23717.0f, 16845.0f,  9688.0f, 3008.0f },
     { 29941.0f, 23672.0f, 16770.0f,  9730.0f, 3181.0f },
     { 30658.0f, 23634.0f, 16677.0f,  9624.0f, 3045.0f },
 };
-static const float cal_ry[CAL_NY][CAL_NX] = {
+static float cal_ry[CAL_NY][CAL_NX] = {
     { 29261.0f, 28845.0f, 29096.0f, 28930.0f, 29061.0f },
     { 20656.0f, 20642.0f, 20610.0f, 20429.0f, 20242.0f },
     { 12122.0f, 11989.0f, 11856.0f, 11568.0f, 11794.0f },
     {  3208.0f,  3728.0f,  3544.0f,  3501.0f,  3280.0f },
 };
+
+/* Заводская копия: к ней возвращаемся по «Сброс к дефолтной». */
+static const float def_rx[CAL_NY][CAL_NX] = {
+    { 30584.0f, 23738.0f, 17002.0f,  9906.0f, 3178.0f },
+    { 30173.0f, 23717.0f, 16845.0f,  9688.0f, 3008.0f },
+    { 29941.0f, 23672.0f, 16770.0f,  9730.0f, 3181.0f },
+    { 30658.0f, 23634.0f, 16677.0f,  9624.0f, 3045.0f },
+};
+static const float def_ry[CAL_NY][CAL_NX] = {
+    { 29261.0f, 28845.0f, 29096.0f, 28930.0f, 29061.0f },
+    { 20656.0f, 20642.0f, 20610.0f, 20429.0f, 20242.0f },
+    { 12122.0f, 11989.0f, 11856.0f, 11568.0f, 11794.0f },
+    {  3208.0f,  3728.0f,  3544.0f,  3501.0f,  3280.0f },
+};
+
+static uint8_t cal_is_user;   /* 1 — работает пользовательская калибровка */
 
 /* стартовое приближение для обратного преобразования (МНК-аффинность) */
 #define CAL_A (-0.010958f)
@@ -160,6 +179,43 @@ static void cal_raw_to_screen(float rx, float ry, float *sx_out, float *sy_out)
 
 
 
+int Touchscreen_CalIsUser(void)
+{
+    return cal_is_user;
+}
+
+void Touchscreen_CalUseDefault(void)
+{
+    memcpy(cal_rx, def_rx, sizeof(cal_rx));
+    memcpy(cal_ry, def_ry, sizeof(cal_ry));
+    cal_is_user = 0;
+}
+
+int Touchscreen_CalLoadUser(void)
+{
+    if (cfg_cal_load(cal_rx, cal_ry)) {
+        cal_is_user = 1;
+        return 1;
+    }
+    Touchscreen_CalUseDefault();
+    return 0;
+}
+
+int Touchscreen_SaveCalGrid(const float rx[CAL_NY][CAL_NX], const float ry[CAL_NY][CAL_NX])
+{
+    if (!cfg_cal_save(rx, ry)) return 0;
+    memcpy(cal_rx, rx, sizeof(cal_rx));
+    memcpy(cal_ry, ry, sizeof(cal_ry));
+    cal_is_user = 1;
+    return 1;
+}
+
+void Touchscreen_GetCalGrid(float rx[CAL_NY][CAL_NX], float ry[CAL_NY][CAL_NX])
+{
+    memcpy(rx, cal_rx, sizeof(cal_rx));
+    memcpy(ry, cal_ry, sizeof(cal_ry));
+}
+
 /**
  * @brief Чтение 16-битного значения ADC от XPT2046 (адаптировано из ILI9341_Touchscreen)
  * @param channel Команда канала (CMD_X_READ, CMD_Y_READ, etc.)
@@ -196,6 +252,10 @@ void Touchscreen_Init(void) {
 
     // Убедимся что CS в высоком состоянии
     HAL_GPIO_WritePin(TS_CS_PORT, TS_CS_PIN, GPIO_PIN_SET);
+
+    /* Пользовательская калибровка из флеша важнее заводской; если её нет
+     * или она повреждена — остаётся таблица из прошивки. */
+    Touchscreen_CalLoadUser();
 }
 
 /**
