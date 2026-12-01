@@ -219,6 +219,7 @@ static lv_obj_t *clk_hdr_city;    /* шапка карточки */
 static lv_obj_t *clk_hdr_zone;
 static lv_obj_t *clk_rule;        /* разделитель */
 static int cd_day = 1, cd_month = 12, cd_year = 2026;
+static uint8_t time_is_set;   /* 1 — время задано командой/демо, не сбрасывать */
 
 /* Крупный шрифт даты: сабсет DejaVu 30 px только с буквами дней недели
  * (Пн Вт Ср Чт Пт Сб Вс) + цифры и точки; для всего остального — fallback
@@ -287,6 +288,7 @@ static void update_clock_display(void)
 /* ---------------- установка времени и даты (по UART) ---------------- */
 void clock_set_time(int h, int m, int s)
 {
+    time_is_set = 1;
     hours   = (uint8_t)((h % 24 + 24) % 24);
     minutes = (uint8_t)((m % 60 + 60) % 60);
     seconds = (uint8_t)((s % 60 + 60) % 60);
@@ -298,6 +300,7 @@ void clock_set_date(int d, int mo, int y)
     if (d < 1 || d > 31) return;
     if (mo < 1 || mo > 12) return;
     if (y < 2000 || y > 2099) return;
+    time_is_set = 1;
     cd_day = d;
     cd_month = mo;
     cd_year = y;
@@ -312,6 +315,11 @@ void clock_get_datetime(int *h, int *m, int *s, int *d, int *mo, int *y)
     if (d)  *d  = cd_day;
     if (mo) *mo = cd_month;
     if (y)  *y  = cd_year;
+}
+
+int clock_time_is_set(void)
+{
+    return time_is_set;
 }
 
 void clock_screen_forget(void)
@@ -428,10 +436,13 @@ void create_clock_screen(void)
     lv_obj_set_style_text_color(date_label, CLK_DATE, 0);
     lv_obj_align(date_label, LV_ALIGN_CENTER, 0, 56);
 
-    /* состояние времени */
-    hours = CLOCK_START_TIME_HOURS;
-    minutes = CLOCK_START_TIME_MINUTES;
-    seconds = CLOCK_START_TIME_SECONDS;
+    /* Инициализируем время из конфига только если его ещё никто не задал:
+     * иначе CMD:time (или шаг демо) до открытия часов терялся. */
+    if (!time_is_set) {
+        hours   = CLOCK_START_TIME_HOURS;
+        minutes = CLOCK_START_TIME_MINUTES;
+        seconds = CLOCK_START_TIME_SECONDS;
+    }
 
     update_clock_display();
 

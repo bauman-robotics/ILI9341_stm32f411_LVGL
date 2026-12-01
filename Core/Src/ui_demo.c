@@ -187,6 +187,10 @@ void ui_demo_stop(void)
  * настроен, батарейки нет). Пользователь может поправить командой CMD:time. */
 static void demo_set_build_time(void)
 {
+    /* Если время уже выставили командой CMD:time — не перебиваем:
+     * в кадре должно быть настоящее время, а не момент сборки. */
+    if (clock_time_is_set()) return;
+
     static const char months[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
     static const uint8_t mdays[] = {31,28,31,30,31,30,31,31,30,31,30,31};
 

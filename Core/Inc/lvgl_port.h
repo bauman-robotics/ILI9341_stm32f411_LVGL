@@ -27,6 +27,8 @@ void clock_get_datetime(int *h, int *m, int *s, int *d, int *mo, int *y);
 /* Вызывается коммутатором при смене экрана: ссылки на объекты LVGL
  * становятся недействительными после lv_obj_clean(). */
 void clock_screen_forget(void);
+/* 1 — время уже задано (командой или демо), сбрасывать его не нужно. */
+int  clock_time_is_set(void);
 /* профилирование перерисовки: счётчики + печать по UART1 раз в секунду */
 void lvgl_perf_init(void);
 void lvgl_perf_tick(void);
