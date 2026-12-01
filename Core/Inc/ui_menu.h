@@ -32,7 +32,8 @@ void ui_register_mode_timer(lv_timer_t *t);
  * Живёт на верхнем слое LVGL, поэтому видно поверх любого экрана. */
 void    ui_touch_vis_enable(int on);
 int     ui_touch_vis_state(void);
-void    ui_touch_vis_show(int32_t x, int32_t y);
+void    ui_touch_vis_show(int32_t x, int32_t y, uint32_t hold_ms);
+void    ui_touch_vis_hide(void);
 
 #ifdef __cplusplus
 }

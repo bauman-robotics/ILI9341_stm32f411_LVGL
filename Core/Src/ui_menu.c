@@ -175,7 +175,9 @@ void ui_show_keyboard(void)
  * поэтому верхний слой не используем.
  * ------------------------------------------------------------------------ */
 #define VIS_DOT_SIZE  10
-#define VIS_HOLD_MS   1500
+/* хвост после нажатия: маркер гаснет не мгновенно, иначе короткий тап
+ * (120 мс) на 26-мс кадре можно вообще не увидеть */
+#define VIS_TAIL_MS   80
 
 static lv_obj_t   *vis_dot;
 static lv_timer_t *vis_timer;
@@ -220,7 +222,20 @@ int ui_touch_vis_state(void)
     return vis_on;
 }
 
-void ui_touch_vis_show(int32_t x, int32_t y)
+void ui_touch_vis_hide(void)
+{
+    if (vis_timer) {
+        lv_timer_delete(vis_timer);
+        vis_timer = NULL;
+    }
+    if (vis_dot && !lv_obj_has_flag(vis_dot, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_add_flag(vis_dot, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+/* hold_ms — сколько будет длиться нажатие; 0 — держим до CMD:up,
+ * и тогда маркер живёт до ui_touch_vis_hide(). */
+void ui_touch_vis_show(int32_t x, int32_t y, uint32_t hold_ms)
 {
     if (!vis_on) return;
     vis_create();
@@ -235,8 +250,13 @@ void ui_touch_vis_show(int32_t x, int32_t y)
     lv_obj_set_style_translate_y(vis_dot, y - VIS_DOT_SIZE / 2, 0);
     lv_obj_invalidate(vis_dot);
 
-    if (vis_timer) lv_timer_delete(vis_timer);
-    vis_timer = lv_timer_create(vis_hide_cb, VIS_HOLD_MS, NULL);
+    if (vis_timer) {
+        lv_timer_delete(vis_timer);
+        vis_timer = NULL;
+    }
+    if (hold_ms > 0) {
+        vis_timer = lv_timer_create(vis_hide_cb, hold_ms + VIS_TAIL_MS, NULL);
+    }
 }
 
 /* Полноэкранное текстовое окно: сюда пишет и UART, и его же можно читать.

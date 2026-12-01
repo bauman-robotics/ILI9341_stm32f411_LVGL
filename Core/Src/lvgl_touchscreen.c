@@ -30,14 +30,16 @@ void lvgl_touch_sim_press(int32_t x, int32_t y, uint32_t hold_ms)
     sim_on = 1;
     sim_release_at = hold_ms ? (HAL_GetTick() + hold_ms) : 0;
 
-    /* если включён режим визуализации — показать кольцо в точке нажатия */
-    ui_touch_vis_show(sim_x, sim_y);
+    /* если включён режим визуализации — показать маркер в точке нажатия;
+     * hold_ms=0 (CMD:down) — маркер живёт до отпускания */
+    ui_touch_vis_show(sim_x, sim_y, hold_ms);
 }
 
 void lvgl_touch_sim_release(void)
 {
     sim_on = 0;
     sim_release_at = 0;
+    ui_touch_vis_hide();     /* отпустили — маркер гаснет сразу */
 }
 
 uint8_t lvgl_touch_sim_active(void)
@@ -58,6 +60,7 @@ void lvgl_touchscreen_read(lv_indev_t *indev, lv_indev_data_t *data) {
         if (sim_release_at && HAL_GetTick() >= sim_release_at) {
             sim_on = 0;
             sim_release_at = 0;
+            ui_touch_vis_hide();
             data->state = LV_INDEV_STATE_RELEASED;
             return;
         }
