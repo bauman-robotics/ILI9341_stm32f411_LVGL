@@ -13,4 +13,7 @@ extern USBD_CDC_ItfTypeDef USBD_Interface_fops_FS;
  * Возвращает 1, если данные поставлены в очередь. */
 int cdc_send(const char *data, unsigned len);
 
+/* Открыт ли порт хостом (поднят DTR). */
+int cdc_is_ready(void);
+
 #endif /* __USBD_CDC_IF_H */

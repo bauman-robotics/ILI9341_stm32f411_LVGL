@@ -23,6 +23,9 @@ void chat_init(void);
 void chat_set_sink(lv_obj_t *ta);
 
 /* Разбор принятого. Вызывать из главного цикла. */
+/* Отправить сырые байты хосту по активному интерфейсу. */
+void chat_send_raw(const uint8_t *data, uint32_t len);
+
 void chat_poll(void);
 
 /* Показать строку в текущем текстовом окне (без UART) — для автономного демо. */

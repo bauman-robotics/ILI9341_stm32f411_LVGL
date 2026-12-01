@@ -11,7 +11,13 @@
 #include "ui_demo.h"
 #include "touchscreen.h"
 #include "config_store.h"
+#include "cmd_bin.h"
+#include "ui_image.h"
 #include "config.h"
+
+#if ENABLE_USB_CDC
+#include "usbd_cdc_if.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -181,6 +187,40 @@ static void handle_cmd(const char *cmd)
         HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
         return;
     }
+    /* --- картинка: текстовые обёртки (hex, медленно; основной путь — COBS) --- */
+    if (strncmp(cmd, "imgbegin", 8) == 0) {
+        int w = 0, h = 0;
+        if (sscanf(cmd + 8, "%d %d", &w, &h) == 2) {
+            ui_image_begin(w, h);
+            { char b[40]; int n = snprintf(b, sizeof(b), "[IMG] begin %dx%d\r\n", w, h); if (n > 0) chat_send(b); }
+        } else {
+            chat_send("[IMG] нужно: CMD:imgbegin W H\r\n");
+        }
+        return;
+    }
+    if (strncmp(cmd, "imghex", 6) == 0) {
+        const char *q = cmd + 6;
+        uint8_t buf[64];
+        int n = 0, hi = -1;
+        for (; *q && n < (int)sizeof(buf); q++) {
+            int v;
+            char ch = *q;
+            if (ch >= '0' && ch <= '9') v = ch - '0';
+            else if (ch >= 'a' && ch <= 'f') v = ch - 'a' + 10;
+            else if (ch >= 'A' && ch <= 'F') v = ch - 'A' + 10;
+            else continue;
+            if (hi < 0) hi = v;
+            else { buf[n++] = (uint8_t)((hi << 4) | v); hi = -1; }
+        }
+        if (n > 0) ui_image_feed(buf, n);
+        return;
+    }
+    if (strcmp(cmd, "imgend") == 0) {
+        ui_image_end();
+        chat_send("[IMG] end\r\n");
+        return;
+    }
+
     if (strcmp(cmd, "calinfo") == 0) {
         char b[96];
         int n = snprintf(b, sizeof(b), "[CMD] calib: %s, флеш: %s\r\n",
@@ -223,6 +263,18 @@ static void handle_cmd(const char *cmd)
     if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
 }
 
+void chat_send_raw(const uint8_t *data, uint32_t len)
+{
+#if ENABLE_USB_CDC
+    if (cdc_is_ready()) { cdc_send((const char *)data, len); return; }
+#endif
+#if ENABLE_UART_TX
+    HAL_UART_Transmit(&huart1, (uint8_t *)data, (uint16_t)len, 100);
+#else
+    (void)data; (void)len;
+#endif
+}
+
 void chat_poll(void)
 {
     static char line[128];
@@ -246,6 +298,18 @@ void chat_poll(void)
     while (ring_tail != ring_head) {
         char c = (char)ring[ring_tail];
         ring_tail = (uint16_t)((ring_tail + 1) % RX_RING);
+
+        /* 0x00 в начале кадра — переход на бинарный протокол (COBS) */
+        if (cmd_bin_active()) {
+            cmd_bin_byte((uint8_t)c);
+            len = 0;
+            continue;
+        }
+        if (c == '\0') {
+            cmd_bin_start();
+            len = 0;
+            continue;
+        }
 
         if (c == '\r') continue;
 
