@@ -17,6 +17,9 @@
 #include "config.h"
 #include "touchscreen.h"
 #include "touch_grid.h"
+
+LV_FONT_DECLARE(lv_font_cyr14);   /* кириллица для подписей */
+LV_FONT_DECLARE(lv_font_menu18); /* тот же шрифт, что в меню */
 #include "ui_menu.h"
 #include "usart.h"
 
@@ -256,7 +259,7 @@ static void cal_timer_cb(lv_timer_t *t)
         uint8_t left_s = (uint8_t)((left_ms + 999U) / 1000U);
         if (left_s != exit_shown) {
             exit_shown = left_s;
-            lv_label_set_text_fmt(exit_label, "выход в меню через %u с", left_s);
+            lv_label_set_text_fmt(exit_label, "выход через %u с", left_s);
             lv_obj_set_style_text_color(exit_label,
                 (left_s <= 5) ? lv_color_make(255, 96, 96) : lv_color_make(120, 200, 120), 0);
         }
@@ -346,9 +349,11 @@ void create_touch_calib_screen(void)
 
     /* Отсчёт до автовыхода — снизу, чтобы не мешать целям калибровки. */
     exit_label = lv_label_create(scr);
-    lv_obj_set_style_text_font(exit_label, &lv_font_montserrat_14, 0);
+    /* Шрифт тот же, что в меню (полная кириллица 18 px): montserrat_14
+     * кириллицу не содержит. -34 поднимает над нижним рядом целей (y=230). */
+    lv_obj_set_style_text_font(exit_label, &lv_font_menu18, 0);
     lv_obj_set_style_text_color(exit_label, lv_color_make(120, 200, 120), 0);
-    lv_obj_align(exit_label, LV_ALIGN_BOTTOM_MID, 0, -4);
+    lv_obj_align(exit_label, LV_ALIGN_BOTTOM_MID, 0, -34);
     exit_shown = 0xFF;
 
     cal_idx = 0;
