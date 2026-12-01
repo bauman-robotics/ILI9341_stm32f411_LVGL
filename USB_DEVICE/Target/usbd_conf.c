@@ -13,6 +13,10 @@
 
 PCD_HandleTypeDef *pcd_handle = &hpcd_USB_OTG_FS;
 
+/* Счётчики событий USB — для диагностики (печатаются через CDC, не в UART:
+ * печать в UART из прерывания ломает систему). */
+volatile uint32_t usb_ev_reset, usb_ev_setup, usb_ev_sof, usb_ev_out, usb_ev_in;
+
 /* --------------------------------------------------------------------------
  * Память для стека USB: свой статический пул, без malloc из libc.
  * ------------------------------------------------------------------------ */
@@ -42,8 +46,30 @@ void USBD_static_free(void *p)
  * ------------------------------------------------------------------------ */
 USBD_StatusTypeDef USBD_LL_Init(USBD_HandleTypeDef *pdev)
 {
-    pdev->pData = &hpcd_USB_OTG_FS;
+    /* Порядок как в рабочем проекте Reverse_Pendulum: сначала HAL_PCD_Init,
+     * и только ПОТОМ FIFO эндпоинтов — иначе инициализация ядра их затирает
+     * и bulk-эндпоинты CDC остаются без буферов. */
     hpcd_USB_OTG_FS.pData = pdev;
+    pdev->pData = &hpcd_USB_OTG_FS;
+
+    hpcd_USB_OTG_FS.Instance                 = USB_OTG_FS;
+    hpcd_USB_OTG_FS.Init.dev_endpoints       = 4;
+    hpcd_USB_OTG_FS.Init.speed               = PCD_SPEED_FULL;
+    hpcd_USB_OTG_FS.Init.dma_enable          = DISABLE;
+    hpcd_USB_OTG_FS.Init.phy_itface          = PCD_PHY_EMBEDDED;
+    hpcd_USB_OTG_FS.Init.Sof_enable          = DISABLE;
+    hpcd_USB_OTG_FS.Init.low_power_enable    = DISABLE;
+    hpcd_USB_OTG_FS.Init.lpm_enable          = DISABLE;
+    hpcd_USB_OTG_FS.Init.vbus_sensing_enable = DISABLE;
+    hpcd_USB_OTG_FS.Init.use_dedicated_ep1   = DISABLE;
+
+    if (HAL_PCD_Init(&hpcd_USB_OTG_FS) != HAL_OK) return USBD_FAIL;
+
+    /* FIFO: приём 128 слов, EP0 64, EP1 (данные CDC) 128 — как в эталоне */
+    HAL_PCDEx_SetRxFiFo(&hpcd_USB_OTG_FS, 0x80);
+    HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_FS, 0, 0x40);
+    HAL_PCDEx_SetTxFiFo(&hpcd_USB_OTG_FS, 1, 0x80);
+
     return USBD_OK;
 }
 
@@ -151,28 +177,33 @@ void USBD_LL_Delay(uint32_t Delay)
  * ------------------------------------------------------------------------ */
 void HAL_PCD_SetupStageCallback(PCD_HandleTypeDef *hpcd)
 {
+    usb_ev_setup++;
     USBD_LL_SetupStage((USBD_HandleTypeDef *)hpcd->pData, (uint8_t *)hpcd->Setup);
 }
 
 void HAL_PCD_DataOutStageCallback(PCD_HandleTypeDef *hpcd, uint8_t epnum)
 {
+    usb_ev_out++;
     USBD_LL_DataOutStage((USBD_HandleTypeDef *)hpcd->pData, epnum,
                          hpcd->OUT_ep[epnum].xfer_buff);
 }
 
 void HAL_PCD_DataInStageCallback(PCD_HandleTypeDef *hpcd, uint8_t epnum)
 {
+    usb_ev_in++;
     USBD_LL_DataInStage((USBD_HandleTypeDef *)hpcd->pData, epnum,
                         hpcd->IN_ep[epnum].xfer_buff);
 }
 
 void HAL_PCD_SOFCallback(PCD_HandleTypeDef *hpcd)
 {
+    usb_ev_sof++;
     USBD_LL_SOF((USBD_HandleTypeDef *)hpcd->pData);
 }
 
 void HAL_PCD_ResetCallback(PCD_HandleTypeDef *hpcd)
 {
+    usb_ev_reset++;
     USBD_SpeedTypeDef speed = USBD_SPEED_FULL;
     USBD_LL_SetSpeed((USBD_HandleTypeDef *)hpcd->pData, speed);
     USBD_LL_Reset((USBD_HandleTypeDef *)hpcd->pData);

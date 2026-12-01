@@ -83,6 +83,8 @@ void SystemClock_Config(void);
   * @brief  The application entry point.
   * @retval int
   */
+volatile uint32_t main_loop_count;
+
 int main(void)
 {
   /* USER CODE BEGIN 1 */
@@ -112,7 +114,7 @@ int main(void)
   MX_SPI2_Init();
   MX_USART1_UART_Init();
   chat_init();   /* приём текста от хоста (диалог) */
-  MX_USB_OTG_FS_PCD_Init();
+  /* USB-периферию инициализирует USBD_LL_Init (см. usbd_conf.c) */
   MX_USB_DEVICE_Init();   /* CDC-ACM: виртуальный COM-порт */
 
   // Initialize display
@@ -165,6 +167,7 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    main_loop_count++;
     /* Handle LVGL tasks */
     chat_poll();   /* принятый по UART текст -> в поле ввода */
     lv_timer_handler();

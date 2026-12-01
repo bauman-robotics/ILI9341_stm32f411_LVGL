@@ -13,6 +13,11 @@
 #include "uart_chat.h"
 #include "usb_device.h"
 
+#include <stdio.h>
+
+extern volatile uint32_t usb_ev_reset, usb_ev_setup, usb_ev_sof, usb_ev_out, usb_ev_in;
+extern volatile uint32_t main_loop_count;
+
 #include <string.h>
 
 #define APP_RX_DATA_SIZE  512U
@@ -61,8 +66,15 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t *pbuf, uint16_t length)
         cdc_ready = 1;
         CDC_Init_FS();
         {
-            static const char hello[] = "\r\n[CDC] STM32F411: USB-порт готов\r\n";
-            cdc_send(hello, sizeof(hello) - 1);
+            /* Диагностика через сам CDC: печатать в UART из прерывания нельзя. */
+            char buf[160];
+            int n = snprintf(buf, sizeof(buf),
+                             "\r\n[CDC] ready | loop=%lu ev: rst=%lu setup=%lu sof=%lu out=%lu in=%lu\r\n",
+                             (unsigned long)main_loop_count,
+                             (unsigned long)usb_ev_reset, (unsigned long)usb_ev_setup,
+                             (unsigned long)usb_ev_sof, (unsigned long)usb_ev_out,
+                             (unsigned long)usb_ev_in);
+            if (n > 0) cdc_send(buf, (unsigned)n);
         }
         break;
     default:
