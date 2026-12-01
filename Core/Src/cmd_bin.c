@@ -14,6 +14,10 @@ static uint8_t  bin_raw[BIN_MAX_PAYLOAD];   /* принятый кадр (COBS) 
 static int      bin_len;
 static uint8_t  bin_out[BIN_MAX_PAYLOAD];   /* декодированный payload */
 static int      bin_active;
+/* Остаток IMG_DATA, не влезший в полосу: полоса выводится отложенно, поэтому
+ * хвост кадра сохраняем и отдаём после отрисовки. */
+static uint8_t  bin_carry[BIN_MAX_PAYLOAD];
+static int      bin_carry_len;
 
 /* ---------------- COBS ---------------- */
 
@@ -104,8 +108,28 @@ static void bin_dispatch(const uint8_t *p, int n)
         break;
 
     case BIN_OP_IMG_DATA: {
-        int got = ui_image_feed(p + 1, n - 1);
-        if (got != n - 1) bin_reply(BIN_OP_IMG_DATA, 1, NULL, 0);
+        int len = n - 1;
+        const uint8_t *data = p + 1;
+
+        /* сначала отдаём накопленный хвост предыдущего кадра */
+        if (bin_carry_len > 0) {
+            int used = ui_image_feed(bin_carry, bin_carry_len);
+            if (used > 0 && used < bin_carry_len) {
+                memmove(bin_carry, bin_carry + used, (size_t)(bin_carry_len - used));
+                bin_carry_len -= used;
+            } else if (used == bin_carry_len) {
+                bin_carry_len = 0;
+            }
+            if (bin_carry_len > 0) break;      /* полоса ещё не выведена */
+        }
+
+        int used = ui_image_feed(data, len);
+        if (used < len) {
+            int rest = len - used;
+            if (rest > (int)sizeof(bin_carry)) rest = (int)sizeof(bin_carry);
+            memcpy(bin_carry, data + used, (size_t)rest);
+            bin_carry_len = rest;
+        }
         break;
     }
 
@@ -130,6 +154,27 @@ void cmd_bin_reset(void)
 {
     bin_len = 0;
     bin_active = 0;
+    bin_carry_len = 0;
+}
+
+/* Доотправить остаток кадра, когда полоса уже выведена. */
+void cmd_bin_resume(void)
+{
+    while (bin_carry_len > 0 && !ui_image_pending()) {
+        int used = ui_image_feed(bin_carry, bin_carry_len);
+        if (used <= 0) break;
+        if (used < bin_carry_len) {
+            memmove(bin_carry, bin_carry + used, (size_t)(bin_carry_len - used));
+            bin_carry_len -= used;
+        } else {
+            bin_carry_len = 0;
+        }
+    }
+}
+
+int cmd_bin_carry_pending(void)
+{
+    return bin_carry_len > 0;
 }
 
 void cmd_bin_start(void)

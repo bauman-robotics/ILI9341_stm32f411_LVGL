@@ -289,6 +289,7 @@ void chat_poll(void)
 {
     chat_poll_body();
     if (ui_image_pending()) ui_image_flush_pending();
+    if (cmd_bin_carry_pending() && !ui_image_pending()) cmd_bin_resume();
 }
 
 static void chat_poll_body(void)

@@ -34,6 +34,10 @@ void cmd_bin_start(void);
 /* Очередной байт кадра. Возвращает 1, если кадр завершён и обработан. */
 int cmd_bin_byte(uint8_t b);
 
+/* Доотправить остаток IMG_DATA после вывода полосы. */
+void cmd_bin_resume(void);
+int  cmd_bin_carry_pending(void);
+
 /* Активен ли приём бинарного кадра. */
 int cmd_bin_active(void);
 
