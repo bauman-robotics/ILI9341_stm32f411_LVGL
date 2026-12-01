@@ -26,6 +26,7 @@ extern volatile uint32_t main_loop_count;
 
 static uint8_t UserRxBufferFS[APP_RX_DATA_SIZE];
 static uint8_t UserTxBufferFS[APP_TX_DATA_SIZE];
+volatile uint32_t dbg_primask, dbg_basepri, dbg_ipsr;
 static volatile uint8_t cdc_ready;      /* хост открыл порт (SET_CONTROL_LINE_STATE) */
 static volatile uint8_t tx_busy;
 
@@ -66,6 +67,10 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t *pbuf, uint16_t length)
         /* сбрасываем флаг занятости: предыдущая передача могла не завершиться
          * (хост не читал), и без этого новые сообщения не уходят */
         tx_busy = 0;
+        /* фиксируем состояние масок прерываний (читаем отладчиком) */
+        dbg_primask = __get_PRIMASK();
+        dbg_basepri = __get_BASEPRI();
+        dbg_ipsr    = __get_IPSR();
         /* хост поднял DTR — считаем порт открытым и шлём приветствие */
         cdc_ready = 1;
         CDC_Init_FS();

@@ -84,6 +84,7 @@ void SystemClock_Config(void);
   * @retval int
   */
 volatile uint32_t main_loop_count;
+extern volatile uint32_t dbg_primask, dbg_basepri, dbg_ipsr;
 
 int main(void)
 {
@@ -168,6 +169,9 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
   while (1)
   {
     main_loop_count++;
+    dbg_primask = __get_PRIMASK();
+    dbg_basepri = __get_BASEPRI();
+    dbg_ipsr    = __get_IPSR();
     /* Handle LVGL tasks */
     chat_poll();   /* принятый по UART текст -> в поле ввода */
     lv_timer_handler();
