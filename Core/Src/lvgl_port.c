@@ -215,7 +215,34 @@ void lvgl_init(void) {
 // Global variables for clock
 static lv_obj_t *clock_label;
 static lv_obj_t *date_label;      /* дата под временем */
+static lv_obj_t *clk_hdr_city;    /* шапка карточки */
+static lv_obj_t *clk_hdr_zone;
+static lv_obj_t *clk_rule;        /* разделитель */
 static int cd_day = 1, cd_month = 12, cd_year = 2026;
+
+/* Крупный шрифт даты: сабсет DejaVu 30 px только с буквами дней недели
+ * (Пн Вт Ср Чт Пт Сб Вс) + цифры и точки; для всего остального — fallback
+ * на Montserrat 30, чтобы не тащить полный кириллический шрифт на 150 КБ. */
+LV_FONT_DECLARE(lv_font_week30);
+static lv_font_t date_font_lg;
+static uint8_t    date_font_ready;
+
+static void date_font_init(void)
+{
+    if (date_font_ready) return;
+    memcpy(&date_font_lg, &lv_font_week30, sizeof(date_font_lg));
+    date_font_lg.fallback = &lv_font_montserrat_30;
+    date_font_ready = 1;
+}
+
+/* День недели по дате (формула Т. Сакамото), 0 = воскресенье. */
+static int weekday_of(int d, int m, int y)
+{
+    static const int off[] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    if (m < 3) y -= 1;
+    int w = (y + y / 4 - y / 100 + y / 400 + off[m - 1] + d) % 7;
+    return w < 0 ? w + 7 : w;
+}
 static uint8_t hours = CLOCK_START_TIME_HOURS;
 static uint8_t minutes = CLOCK_START_TIME_MINUTES;
 static uint8_t seconds = CLOCK_START_TIME_SECONDS;
@@ -248,8 +275,11 @@ static void update_clock_display(void)
     lv_label_set_text(clock_label, time_str);
 
     if (date_label) {
-        char date_str[11];  // DD.MM.YYYY\0
-        sprintf(date_str, "%02d.%02d.%04d", cd_day, cd_month, cd_year);
+        static const char *const wd[] = {"Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"};
+        char date_str[24];  // "Пн, 01.12.2026"\0
+        sprintf(date_str, "%s, %02d.%02d.%04d",
+                wd[weekday_of(cd_day, cd_month, cd_year)],
+                cd_day, cd_month, cd_year);
         lv_label_set_text(date_label, date_str);
     }
 }
@@ -286,8 +316,11 @@ void clock_get_datetime(int *h, int *m, int *s, int *d, int *mo, int *y)
 
 void clock_screen_forget(void)
 {
-    clock_label = NULL;
-    date_label  = NULL;
+    clock_label  = NULL;
+    date_label   = NULL;
+    clk_hdr_city = NULL;
+    clk_hdr_zone = NULL;
+    clk_rule     = NULL;
 }
 
 // Set clock scaling factor
@@ -321,51 +354,87 @@ static void clock_timer_cb(lv_timer_t *timer) {
 }
 
 // Create clock screen
-void create_clock_screen(void) {
-    // Get active screen
+/* --------------------------------------------------------------------------
+ * Оформление экрана часов: тёмная карточка, зелёные цифры.
+ * Палитра:
+ *   фон         #000000      карточка   #061006   рамка  #1E4620
+ *   подписи     #2E7D32      время      CLOCK_TEXT_COLOR (зелёный)
+ *   дата        #00C853      разделитель #1E4620
+ * ------------------------------------------------------------------------ */
+#define CLK_CARD_BG     lv_color_make(6, 16, 6)
+#define CLK_CARD_BORDER lv_color_make(42, 96, 45)
+#define CLK_DIM         lv_color_make(102, 187, 106)   /* шапка: было #2E7D32 */
+#define CLK_DATE        lv_color_make(0, 255, 102)     /* дата: было #00C853 */
+
+void create_clock_screen(void)
+{
+    LV_FONT_DECLARE(lv_font_cyr14);
     lv_obj_t *scr = lv_screen_active();
 
-    // Set background color from configuration
-    lv_obj_set_style_bg_color(scr, CLOCK_BG_COLOR, 0);
+    /* фон */
+    lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 
-    // Create main clock label
-    clock_label = lv_label_create(scr);
+    /* карточка */
+    lv_obj_t *card = lv_obj_create(scr);
+    lv_obj_set_size(card, 300, 216);
+    lv_obj_center(card);
+    lv_obj_set_style_bg_color(card, CLK_CARD_BG, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(card, 14, 0);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_border_color(card, CLK_CARD_BORDER, 0);
+    lv_obj_set_style_pad_all(card, 0, 0);
+    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(card, LV_OBJ_FLAG_CLICKABLE);
 
-    // Set font from configuration
+    /* шапка: город слева, часовой пояс справа */
+    clk_hdr_city = lv_label_create(card);
+    lv_label_set_text(clk_hdr_city, "МОСКВА");
+    lv_obj_set_style_text_font(clk_hdr_city, &lv_font_cyr14, 0);
+    lv_obj_set_style_text_color(clk_hdr_city, CLK_DIM, 0);
+    lv_obj_align(clk_hdr_city, LV_ALIGN_TOP_LEFT, 14, 10);
+
+    clk_hdr_zone = lv_label_create(card);
+    lv_label_set_text(clk_hdr_zone, "UTC+3");
+    lv_obj_set_style_text_font(clk_hdr_zone, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(clk_hdr_zone, CLK_DIM, 0);
+    /* -76: кнопка «меню» занимает правый верхний угол (56 px + отступ) */
+    lv_obj_align(clk_hdr_zone, LV_ALIGN_TOP_RIGHT, -76, 11);
+
+    /* время */
+    clock_label = lv_label_create(card);
     lv_obj_set_style_text_font(clock_label, CLOCK_FONT, 0);
-
-    // Set text color from configuration
     lv_obj_set_style_text_color(clock_label, CLOCK_TEXT_COLOR, 0);
-
-    // Set text alignment to center
     lv_obj_set_style_text_align(clock_label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(clock_label, LV_ALIGN_CENTER, 0, -18);
 
-    // Set position from configuration
-    lv_obj_set_pos(clock_label, CLOCK_POS_X, CLOCK_POS_Y);
+    /* разделитель */
+    clk_rule = lv_obj_create(card);
+    lv_obj_set_size(clk_rule, 240, 1);
+    lv_obj_set_style_bg_color(clk_rule, CLK_CARD_BORDER, 0);
+    lv_obj_set_style_bg_opa(clk_rule, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(clk_rule, 0, 0);
+    lv_obj_set_style_radius(clk_rule, 0, 0);
+    lv_obj_set_style_pad_all(clk_rule, 0, 0);
+    lv_obj_remove_flag(clk_rule, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(clk_rule, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(clk_rule, LV_ALIGN_CENTER, 0, 26);
 
-    // Set size from configuration (auto size by default)
-    lv_obj_set_size(clock_label, CLOCK_WIDTH, CLOCK_HEIGHT);
+    /* дата с днём недели */
+    date_font_init();
+    date_label = lv_label_create(card);
+    lv_obj_set_style_text_font(date_label, &date_font_lg, 0);
+    lv_obj_set_style_text_color(date_label, CLK_DATE, 0);
+    lv_obj_align(date_label, LV_ALIGN_CENTER, 0, 56);
 
-    // Apply scaling from configuration
-    /* scale=256 == 1.0: LVGL ведёт такой объект как отдельный слой
-     * (медленный путь). Применяем только если масштаб реальный. */
-    if (CLOCK_SCALE_FACTOR != 256) clock_set_scale(clock_label, CLOCK_SCALE_FACTOR);
-
-    // Initialize time from configuration
+    /* состояние времени */
     hours = CLOCK_START_TIME_HOURS;
     minutes = CLOCK_START_TIME_MINUTES;
     seconds = CLOCK_START_TIME_SECONDS;
 
-    /* Дата под временем: привязка к метке часов, поэтому не зависит от
-     * её позиции в конфиге. */
-    date_label = lv_label_create(scr);
-    lv_obj_set_style_text_font(date_label, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(date_label, CLOCK_TEXT_COLOR, 0);
-    lv_obj_align_to(date_label, clock_label, LV_ALIGN_OUT_BOTTOM_MID, 0, 8);
-
-    // Update display
     update_clock_display();
 
-    // Create timer to update clock with configured interval
     ui_register_mode_timer(lv_timer_create(clock_timer_cb, CLOCK_UPDATE_INTERVAL_MS, NULL));
 }
+

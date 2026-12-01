@@ -19,13 +19,23 @@
 #include <string.h>
 
 LV_FONT_DECLARE(lv_font_cyr14);
+LV_FONT_DECLARE(lv_font_menu20);   /* DejaVu 20: только буквы меню */
 
 #define UI_TIMERS_MAX 8
 static lv_timer_t *mode_timers[UI_TIMERS_MAX];
 
 static lv_obj_t *vis_dot;      /* маркер эмулированного касания */
 
-static lv_font_t menu_font;
+/* Единая палитра интерфейса (та же, что на экране часов). */
+#define UI_BG           lv_color_black()
+#define UI_CARD         lv_color_make(6, 16, 6)
+#define UI_BORDER       lv_color_make(42, 96, 45)
+#define UI_TEXT_DIM     lv_color_make(102, 187, 106)
+#define UI_TEXT         lv_color_make(0, 255, 102)
+#define UI_PRESSED      lv_color_make(12, 30, 12)
+
+static lv_font_t menu_font;         /* крупный, для страницы меню */
+static lv_font_t menu_font_small;   /* мелкий, для кнопки «меню» */
 static uint8_t   menu_font_ready;
 
 
@@ -81,13 +91,21 @@ static void menu_item_cb(lv_event_t *e)
 static lv_obj_t *menu_add_item(lv_obj_t *parent, const char *text, intptr_t id, int32_t y)
 {
     lv_obj_t *btn = lv_button_create(parent);
-    lv_obj_set_size(btn, 260, 34);
+    lv_obj_set_size(btn, 260, 32);
     lv_obj_set_pos(btn, 30, y);
+    lv_obj_set_style_bg_color(btn, UI_CARD, 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(btn, 10, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_color(btn, UI_BORDER, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
+    lv_obj_set_style_bg_color(btn, UI_PRESSED, LV_STATE_PRESSED);
     lv_obj_add_event_cb(btn, menu_item_cb, LV_EVENT_CLICKED, (void *)id);
 
     lv_obj_t *lbl = lv_label_create(btn);
     lv_label_set_text(lbl, text);
     lv_obj_set_style_text_font(lbl, menu_font_ready ? &menu_font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(lbl, UI_TEXT, 0);
     lv_obj_center(lbl);
     return btn;
 }
@@ -98,20 +116,22 @@ void ui_show_menu(void)
     ui_log("MENU");
 
     if (!menu_font_ready) {
-        memcpy(&menu_font, &lv_font_cyr14, sizeof(menu_font));
+        memcpy(&menu_font, &lv_font_menu20, sizeof(menu_font));
         menu_font.fallback = &lv_font_montserrat_14;
+        memcpy(&menu_font_small, &lv_font_cyr14, sizeof(menu_font_small));
+        menu_font_small.fallback = &lv_font_montserrat_14;
         menu_font_ready = 1;
     }
 
     lv_obj_t *scr = lv_screen_active();
-    lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(scr, UI_BG, 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
 
     lv_obj_t *title = lv_label_create(scr);
-    lv_label_set_text(title, "Выбор режима");
+    lv_label_set_text(title, "ВЫБОР РЕЖИМА");
     lv_obj_set_style_text_font(title, &menu_font, 0);
-    lv_obj_set_style_text_color(title, lv_color_white(), 0);
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 6);
+    lv_obj_set_style_text_color(title, UI_TEXT, 0);
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 8);
 
     menu_add_item(scr, "Часы",      0, 36);
     menu_add_item(scr, "Куб (3D)",  1, 74);
@@ -135,14 +155,20 @@ static void add_menu_button(void)
 {
     lv_obj_t *scr = lv_screen_active();
     lv_obj_t *btn = lv_button_create(scr);
-    lv_obj_set_size(btn, 62, 22);
-    lv_obj_align(btn, LV_ALIGN_TOP_RIGHT, -4, 4);
-    lv_obj_set_style_bg_opa(btn, LV_OPA_50, 0);
+    lv_obj_set_size(btn, 56, 20);
+    lv_obj_align(btn, LV_ALIGN_TOP_RIGHT, -6, 6);
+    lv_obj_set_style_bg_color(btn, UI_CARD, 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(btn, 10, 0);
+    lv_obj_set_style_border_width(btn, 1, 0);
+    lv_obj_set_style_border_color(btn, UI_BORDER, 0);
+    lv_obj_set_style_shadow_width(btn, 0, 0);
     lv_obj_add_event_cb(btn, menu_btn_cb, LV_EVENT_CLICKED, NULL);
 
     lv_obj_t *lbl = lv_label_create(btn);
     lv_label_set_text(lbl, "меню");
-    lv_obj_set_style_text_font(lbl, menu_font_ready ? &menu_font : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_font(lbl, menu_font_ready ? &menu_font_small : &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(lbl, UI_TEXT_DIM, 0);
     lv_obj_center(lbl);
 }
 
