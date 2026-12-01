@@ -163,6 +163,67 @@ void ui_show_keyboard(void)
     create_keyboard_screen();
 }
 
+/* --------------------------------------------------------------------------
+ * Визуализация эмулированного касания
+ * ------------------------------------------------------------------------ */
+#define VIS_DOT_SIZE  14
+#define VIS_HOLD_MS   700
+
+static lv_obj_t   *vis_dot;
+static lv_timer_t *vis_timer;
+static int         vis_on;
+
+static void vis_hide_cb(lv_timer_t *t)
+{
+    if (vis_dot) lv_obj_add_flag(vis_dot, LV_OBJ_FLAG_HIDDEN);
+    vis_timer = NULL;
+    lv_timer_delete(t);
+}
+
+static void vis_create(void)
+{
+    if (vis_dot) return;
+    vis_dot = lv_obj_create(lv_layer_top());      /* поверх всех экранов */
+    lv_obj_set_size(vis_dot, VIS_DOT_SIZE, VIS_DOT_SIZE);
+    lv_obj_set_style_radius(vis_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(vis_dot, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(vis_dot, lv_color_make(255, 0, 0), 0);
+    lv_obj_set_style_border_width(vis_dot, 2, 0);
+    lv_obj_set_style_pad_all(vis_dot, 0, 0);
+    lv_obj_remove_flag(vis_dot, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(vis_dot, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(vis_dot, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(vis_dot);
+}
+
+void ui_touch_vis_enable(int on)
+{
+    vis_on = on ? 1 : 0;
+    if (vis_on) {
+        vis_create();
+    } else if (vis_dot) {
+        lv_obj_add_flag(vis_dot, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+int ui_touch_vis_state(void)
+{
+    return vis_on;
+}
+
+void ui_touch_vis_show(int32_t x, int32_t y)
+{
+    if (!vis_on) return;
+    vis_create();
+    lv_obj_remove_flag(vis_dot, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(vis_dot);
+    lv_obj_set_pos(vis_dot, x - VIS_DOT_SIZE / 2, y - VIS_DOT_SIZE / 2);
+    lv_obj_invalidate(vis_dot);
+
+    if (vis_timer) lv_timer_delete(vis_timer);
+    vis_timer = lv_timer_create(vis_hide_cb, VIS_HOLD_MS, NULL);
+}
+
 /* Полноэкранное текстовое окно: сюда пишет и UART, и его же можно читать.
  * Выход — касание в любом месте экрана. */
 static void bigtext_exit_cb(lv_event_t *e)

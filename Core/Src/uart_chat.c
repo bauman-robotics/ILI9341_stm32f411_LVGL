@@ -89,6 +89,18 @@ static void handle_cmd(const char *cmd)
         return;
     }
 
+    /* визуализация эмулированного касания: dot on|off */
+    if (strncmp(cmd, "dot", 3) == 0) {
+        const char *arg = cmd + 3;
+        while (*arg == ' ') arg++;
+        int on = (strcmp(arg, "on") == 0 || strcmp(arg, "1") == 0);
+        ui_touch_vis_enable(on);
+        char b[48];
+        int n = snprintf(b, sizeof(b), "[CMD] dot %s\r\n", on ? "on" : "off");
+        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        return;
+    }
+
     if (strcmp(cmd, "menu") == 0)          { name = "menu";     ui_show_menu(); }
     else if (strcmp(cmd, "clock") == 0)    { name = "clock";    ui_show_clock(); }
     else if (strcmp(cmd, "cube") == 0)     { name = "cube";     ui_show_cube(); }

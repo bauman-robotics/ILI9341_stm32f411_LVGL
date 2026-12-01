@@ -5,6 +5,7 @@
 
 #include "lvgl.h"
 #include "touchscreen.h"
+#include "ui_menu.h"   /* ui_touch_vis_show */
 #include "config.h"
 #include "src/indev/lv_indev_private.h"   /* long_press_time/repeat_time */
 #include <stdio.h>
@@ -28,6 +29,9 @@ void lvgl_touch_sim_press(int32_t x, int32_t y, uint32_t hold_ms)
     sim_y = y;
     sim_on = 1;
     sim_release_at = hold_ms ? (HAL_GetTick() + hold_ms) : 0;
+
+    /* если включён режим визуализации — показать кольцо в точке нажатия */
+    ui_touch_vis_show(sim_x, sim_y);
 }
 
 void lvgl_touch_sim_release(void)

@@ -28,6 +28,12 @@ void ui_show_bigtext(void);
  * чтобы коммутатор мог их удалить при переходе. */
 void ui_register_mode_timer(lv_timer_t *t);
 
+/* Визуализация эмулированного касания: красное кольцо в точке нажатия.
+ * Живёт на верхнем слое LVGL, поэтому видно поверх любого экрана. */
+void    ui_touch_vis_enable(int on);
+int     ui_touch_vis_state(void);
+void    ui_touch_vis_show(int32_t x, int32_t y);
+
 #ifdef __cplusplus
 }
 #endif
