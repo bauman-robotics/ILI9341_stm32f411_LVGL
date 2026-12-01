@@ -48,7 +48,7 @@ static uint32_t print_ts;
 static uint32_t prev_ts;
 static uint32_t dt_min = 0xFFFFFFFFu, dt_max;
 
-#define ANIM_FOCAL      300.0f
+#define ANIM_FOCAL      ((float)ANIM_FOCAL_PX)
 #define ANIM_DIST       3.6f
 
 /* Все рёбра рисуются здесь: один проход, никаких дочерних объектов. */
@@ -58,17 +58,35 @@ static void cube_draw_cb(lv_event_t *e)
     if (layer == NULL) return;
 
     for (int i = 0; i < CUBE_EDGES; i++) {
-        lv_draw_line_dsc_t dsc;
-        lv_draw_line_dsc_init(&dsc);
-        dsc.width = ANIM_LINE_WIDTH;
-        dsc.round_start = false;
-        dsc.round_end = false;
-        dsc.color = (i < 4) ? lv_color_make(0, 255, 0)      /* низ — зелёный */
-                  : (i < 8) ? lv_color_make(0, 200, 255)    /* верх — голубой */
-                            : lv_color_make(255, 120, 0);   /* стойки — оранжевый */
-        dsc.p1 = pts[i][0];
-        dsc.p2 = pts[i][1];
-        lv_draw_line(layer, &dsc);
+        lv_color_t col = (i < 4) ? lv_color_make(0, 255, 0)      /* низ — зелёный */
+                       : (i < 8) ? lv_color_make(0, 200, 255)    /* верх — голубой */
+                                 : lv_color_make(255, 120, 0);   /* стойки — оранжевый */
+
+        /* Ребро рисуется как ломаная из ANIM_SEGMENTS коротких отрезков.
+         * Причина: draw_line_skew берёт blend-область по всему bounding box
+         * линии и считает маски на каждый пиксель в нём. Для диагонали через
+         * весь экран это ~60 000 пикселей на ребро; при дроблении на N частей
+         * суммарная площадь падает примерно в N раз. */
+        int32_t x0 = pts[i][0].x, y0 = pts[i][0].y;
+        int32_t x1 = pts[i][1].x, y1 = pts[i][1].y;
+
+        for (int s = 0; s < ANIM_SEGMENTS; s++) {
+            int32_t xa = x0 + (x1 - x0) * s / ANIM_SEGMENTS;
+            int32_t ya = y0 + (y1 - y0) * s / ANIM_SEGMENTS;
+            int32_t xb = x0 + (x1 - x0) * (s + 1) / ANIM_SEGMENTS;
+            int32_t yb = y0 + (y1 - y0) * (s + 1) / ANIM_SEGMENTS;
+
+            lv_draw_line_dsc_t dsc;
+            lv_draw_line_dsc_init(&dsc);
+            dsc.width = ANIM_LINE_WIDTH;
+            dsc.round_start = false;
+            dsc.round_end = false;
+            dsc.raw_end = true;          /* без перпендикулярных «заглушек» */
+            dsc.color = col;
+            dsc.p1.x = xa; dsc.p1.y = ya;
+            dsc.p2.x = xb; dsc.p2.y = yb;
+            lv_draw_line(layer, &dsc);
+        }
     }
 }
 

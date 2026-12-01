@@ -77,6 +77,12 @@
 /* Толщина рёбер: софт-рендер линий заметно дороже самой передачи,
  * 1 px — самый быстрый вариант (замерено: 3 px даёт ~-2 FPS). */
 #define ANIM_LINE_WIDTH    1
+/* На сколько отрезков дробить ребро: 1 — целиком (быстрее всего, каждый
+ * lv_draw_line в LVGL v9 стоит ~0.36 мс накладных, дробление невыгодно). */
+#define ANIM_SEGMENTS      1
+/* «Фокусное расстояние»: задаёт размер куба на экране. Стоимость рендера
+ * линий ~ площадь их bounding box, поэтому маленький куб заметно быстрее. */
+#define ANIM_FOCAL_PX      170
 
 /* Feature Enable Macros */
 #define ENABLE_COUNTER_UPDATE     1  // Enable counter increment in SysTick
