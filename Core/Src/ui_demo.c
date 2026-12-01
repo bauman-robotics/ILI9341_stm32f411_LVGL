@@ -202,9 +202,11 @@ static void demo_set_build_time(void)
     if (sscanf(d, "%3s %d %d", mon, &day, &year) != 3) return;
     if (sscanf(t, "%d:%d:%d", &h, &mi, &sec) != 3) return;
 
+    /* "JanFebMar..." — по 3 буквы на месяц, поэтому шаг 3 (был ошибочно 4,
+     * из-за чего "Dec" не находился и месяц оставался январём). */
     int month = 1;
-    for (int i = 0; i < 24; i += 4) {
-        if (strncmp(mon, months + i, 3) == 0) { month = i / 4 + 1; break; }
+    for (int i = 0; i < 36; i += 3) {
+        if (strncmp(mon, months + i, 3) == 0) { month = i / 3 + 1; break; }
     }
     (void)mdays;
     clock_set_date(day, month, year);
