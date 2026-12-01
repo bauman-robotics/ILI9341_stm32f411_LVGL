@@ -89,6 +89,24 @@
 #define DEMO_TAP_GAP_MS     700   /* пауза между касаниями */
 #define DEMO_TICK_MS        100   /* шаг планировщика демо */
 
+/* ---- Интерфейс управления с хостом ----
+ * APP_IFACE_UART — только UART (512000 бод): приём команд и логи.
+ * APP_IFACE_CDC  — USB CDC (виртуальный COM): команды по USB, UART остаётся
+ *                  на передачу логов.
+ * APP_IFACE_NONE — интерфейс выключен: автономный показ, USART1 и USB не
+ *                  инициализируются (минимальное энергопотребление). */
+#define APP_IFACE_UART     0
+#define APP_IFACE_CDC      1
+#define APP_IFACE_NONE     2
+
+#ifndef APP_IFACE
+#define APP_IFACE          APP_IFACE_CDC
+#endif
+
+#define ENABLE_USB_CDC     (APP_IFACE == APP_IFACE_CDC)
+#define ENABLE_UART_RX     (APP_IFACE == APP_IFACE_UART)
+#define ENABLE_UART_TX     (APP_IFACE != APP_IFACE_NONE)
+
 /* 1 — печатать раз в 5 с счётчики приёма UART ([UART] rx=/err=).
  * Полезно при отладке проводки, в обычной работе засоряет лог. */
 #define UART_RX_DIAG       0

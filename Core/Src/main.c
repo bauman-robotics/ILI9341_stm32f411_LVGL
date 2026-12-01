@@ -113,10 +113,16 @@ int main(void)
   MX_DMA_Init();
   MX_SPI1_Init();
   MX_SPI2_Init();
+#if ENABLE_UART_TX
   MX_USART1_UART_Init();
-  chat_init();   /* приём текста от хоста (диалог) */
+#endif
+#if ENABLE_UART_RX
+  chat_init();   /* приём от хоста */
+#endif
+#if ENABLE_USB_CDC
   /* USB-периферию инициализирует USBD_LL_Init (см. usbd_conf.c) */
-  MX_USB_DEVICE_Init();   /* CDC-ACM: виртуальный COM-порт */
+  MX_USB_DEVICE_Init();
+#endif
 
   // Initialize display
   ILI9341_Init();
@@ -168,10 +174,6 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    main_loop_count++;
-    dbg_primask = __get_PRIMASK();
-    dbg_basepri = __get_BASEPRI();
-    dbg_ipsr    = __get_IPSR();
     /* Handle LVGL tasks */
     chat_poll();   /* принятый по UART текст -> в поле ввода */
     lv_timer_handler();

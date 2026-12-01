@@ -34,7 +34,9 @@ static volatile uint32_t rx_dropped; /* потеряно при переполн
 void chat_init(void)
 {
     ring_head = ring_tail = 0;
+#if ENABLE_UART_RX
     HAL_UART_Receive_IT(&huart1, &rx_byte, 1);
+#endif
 }
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)

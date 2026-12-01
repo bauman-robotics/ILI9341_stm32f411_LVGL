@@ -13,9 +13,16 @@
 
 PCD_HandleTypeDef *pcd_handle = &hpcd_USB_OTG_FS;
 
-/* Счётчики событий USB — для диагностики (печатаются через CDC, не в UART:
- * печать в UART из прерывания ломает систему). */
+#ifndef USB_DIAG
+#define USB_DIAG 0
+#endif
+#if USB_DIAG
+/* Счётчики событий USB — только для отладки. */
 volatile uint32_t usb_ev_reset, usb_ev_setup, usb_ev_sof, usb_ev_out, usb_ev_in;
+#define USB_EV(v) (v)++
+#else
+#define USB_EV(v) do { } while (0)
+#endif
 
 /* --------------------------------------------------------------------------
  * Память для стека USB: свой статический пул, без malloc из libc.
@@ -177,33 +184,33 @@ void USBD_LL_Delay(uint32_t Delay)
  * ------------------------------------------------------------------------ */
 void HAL_PCD_SetupStageCallback(PCD_HandleTypeDef *hpcd)
 {
-    usb_ev_setup++;
+    USB_EV(usb_ev_setup);
     USBD_LL_SetupStage((USBD_HandleTypeDef *)hpcd->pData, (uint8_t *)hpcd->Setup);
 }
 
 void HAL_PCD_DataOutStageCallback(PCD_HandleTypeDef *hpcd, uint8_t epnum)
 {
-    usb_ev_out++;
+    USB_EV(usb_ev_out);
     USBD_LL_DataOutStage((USBD_HandleTypeDef *)hpcd->pData, epnum,
                          hpcd->OUT_ep[epnum].xfer_buff);
 }
 
 void HAL_PCD_DataInStageCallback(PCD_HandleTypeDef *hpcd, uint8_t epnum)
 {
-    usb_ev_in++;
+    USB_EV(usb_ev_in);
     USBD_LL_DataInStage((USBD_HandleTypeDef *)hpcd->pData, epnum,
                         hpcd->IN_ep[epnum].xfer_buff);
 }
 
 void HAL_PCD_SOFCallback(PCD_HandleTypeDef *hpcd)
 {
-    usb_ev_sof++;
+    USB_EV(usb_ev_sof);
     USBD_LL_SOF((USBD_HandleTypeDef *)hpcd->pData);
 }
 
 void HAL_PCD_ResetCallback(PCD_HandleTypeDef *hpcd)
 {
-    usb_ev_reset++;
+    USB_EV(usb_ev_reset);
     USBD_SpeedTypeDef speed = USBD_SPEED_FULL;
     USBD_LL_SetSpeed((USBD_HandleTypeDef *)hpcd->pData, speed);
     USBD_LL_Reset((USBD_HandleTypeDef *)hpcd->pData);
