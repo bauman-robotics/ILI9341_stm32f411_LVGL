@@ -42,6 +42,8 @@ static float ka, kb, kc, kd, ke, kf;
 static lv_obj_t *tgt_obj[CAL_POINTS];
 static lv_obj_t *dot_obj;
 static lv_obj_t *hint_label;
+static lv_obj_t *exit_label;      /* обратный отсчёт до выхода в меню */
+static uint8_t   exit_shown = 0xFF;   /* сколько секунд показано сейчас */
 static uint32_t  dump_ts;
 static uint32_t  last_touch_ms;   /* для автовыхода по бездействию */
 static uint8_t   exit_armed;
@@ -246,6 +248,20 @@ static void cal_timer_cb(lv_timer_t *t)
         dump_grid();
     }
 
+    /* Обратный отсчёт до выхода: перерисовываем надпись только когда
+     * меняется число секунд, иначе экран дёргался бы каждые 20 мс. */
+    if (exit_armed && exit_label) {
+        uint32_t left_ms = (now_ms - last_touch_ms >= TOUCH_CALIB_EXIT_IDLE_MS)
+                           ? 0 : (TOUCH_CALIB_EXIT_IDLE_MS - (now_ms - last_touch_ms));
+        uint8_t left_s = (uint8_t)((left_ms + 999U) / 1000U);
+        if (left_s != exit_shown) {
+            exit_shown = left_s;
+            lv_label_set_text_fmt(exit_label, "выход в меню через %u с", left_s);
+            lv_obj_set_style_text_color(exit_label,
+                (left_s <= 5) ? lv_color_make(255, 96, 96) : lv_color_make(120, 200, 120), 0);
+        }
+    }
+
     /* Автовыход: калибровка ничего не сохраняет во флеш (данные только
      * печатаются в UART), поэтому выход безопасен в любой момент.
      * Если долго нет касаний — возвращаемся в меню. */
@@ -327,6 +343,13 @@ void create_touch_calib_screen(void)
     lv_obj_set_style_text_font(hint_label, &lv_font_montserrat_14, 0);
     lv_obj_set_style_text_color(hint_label, lv_color_white(), 0);
     lv_obj_align(hint_label, LV_ALIGN_TOP_MID, 0, 36);
+
+    /* Отсчёт до автовыхода — снизу, чтобы не мешать целям калибровки. */
+    exit_label = lv_label_create(scr);
+    lv_obj_set_style_text_font(exit_label, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(exit_label, lv_color_make(120, 200, 120), 0);
+    lv_obj_align(exit_label, LV_ALIGN_BOTTOM_MID, 0, -4);
+    exit_shown = 0xFF;
 
     cal_idx = 0;
     cal_state = 0;
