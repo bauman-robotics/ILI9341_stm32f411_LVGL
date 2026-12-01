@@ -120,7 +120,7 @@ static void handle_cmd(const char *cmd)
         char b[64];
         int n = snprintf(b, sizeof(b), "[CMD] touch %s %d,%d\r\n",
                          is_down ? "down" : "tap", x, y);
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         return;
     }
     if (strcmp(cmd, "up") == 0) {
@@ -146,7 +146,7 @@ static void handle_cmd(const char *cmd)
             clock_get_datetime(&hh, &mm, &ss, NULL, NULL, NULL);
             n = snprintf(b, sizeof(b), "[CMD] time is %02d:%02d:%02d\r\n", hh, mm, ss);
         }
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         return;
     }
 
@@ -164,7 +164,7 @@ static void handle_cmd(const char *cmd)
             clock_get_datetime(NULL, NULL, NULL, &dd, &mo, &yy);
             n = snprintf(b, sizeof(b), "[CMD] date is %02d.%02d.%04d\r\n", dd, mo, yy);
         }
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         return;
     }
 
@@ -179,7 +179,7 @@ static void handle_cmd(const char *cmd)
         char b[80];
         int n = snprintf(b, sizeof(b), "[CMD] calsave %s (%d байт, сектор 7)\r\n",
                          ok ? "ok" : "FAIL", CFG_CAL_BYTES);
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         return;
     }
     if (strcmp(cmd, "calreset") == 0) {
@@ -236,7 +236,7 @@ static void handle_cmd(const char *cmd)
         int n = snprintf(b, sizeof(b), "[CMD] calib: %s, флеш: %s\r\n",
                          Touchscreen_CalIsUser() ? "пользовательская" : "заводская",
                          cfg_cal_present() ? "есть запись" : "пусто");
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         return;
     }
 
@@ -248,7 +248,7 @@ static void handle_cmd(const char *cmd)
         ui_touch_vis_enable(on);
         char b[48];
         int n = snprintf(b, sizeof(b), "[CMD] dot %s\r\n", on ? "on" : "off");
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         return;
     }
 
@@ -270,7 +270,7 @@ static void handle_cmd(const char *cmd)
     }
     char b[48];
     int n = snprintf(b, sizeof(b), "[CMD] %s\r\n", name);
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
 }
 
 void chat_send_raw(const uint8_t *data, uint32_t len)
@@ -279,7 +279,7 @@ void chat_send_raw(const uint8_t *data, uint32_t len)
     if (cdc_is_ready()) { cdc_send((const char *)data, len); return; }
 #endif
 #if ENABLE_UART_TX
-    HAL_UART_Transmit(&huart1, (uint8_t *)data, (uint16_t)len, 100);
+    chat_send_raw((const uint8_t *)data, (uint32_t)len);
 #else
     (void)data; (void)len;
 #endif
@@ -307,7 +307,7 @@ static void chat_poll_body(void)
             char b[80];
             int n = snprintf(b, sizeof(b), "[UART] rx=%lu err=%lu\r\n",
                              (unsigned long)rx_total, (unsigned long)rx_errors);
-            if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+            if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         }
     }
 #endif
@@ -346,7 +346,7 @@ static void chat_poll_body(void)
                     int n = snprintf(b, sizeof(b), "[RX] t=%lu %s \"%s\"\r\n",
                                      (unsigned long)HAL_GetTick(),
                                      sink_ta ? "->ta" : "NO-SINK", line);
-                    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+                    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
                 }
 #if ENABLE_IMAGE_MODE && HOST_SCREEN_COMBINED
                 /* «Экран хоста»: картинка и текст делят один экран.
@@ -388,9 +388,9 @@ void chat_show_text(const char *text)
 
 void chat_send(const char *text)
 {
-    static const char prefix[] = "MSG: ";
-    static const char eol[] = "\r\n";
-    HAL_UART_Transmit(&huart1, (uint8_t *)prefix, sizeof(prefix) - 1, 50);
-    HAL_UART_Transmit(&huart1, (uint8_t *)text, (uint16_t)strlen(text), 300);
-    HAL_UART_Transmit(&huart1, (uint8_t *)eol, sizeof(eol) - 1, 50);
+    /* Ответ уходит в тот интерфейс, через который пришла команда: по USB —
+     * в CDC (иначе ответы видит только UART, которого может не быть). */
+    char buf[192];
+    int n = snprintf(buf, sizeof(buf), "MSG: %s\r\n", text ? text : "");
+    if (n > 0) chat_send_raw((const uint8_t *)buf, (uint32_t)n);
 }
