@@ -35,6 +35,9 @@ static volatile uint32_t st_px;          // пикселей передано
 static volatile uint32_t st_cnt;         // вызовов flush
 static volatile uint32_t st_xfer_start;  // начало текущей передачи, мкс
 static volatile uint32_t st_fallback;    // сколько раз DMA не стартовал (HAL_BUSY)
+static volatile uint32_t st_frames;      // завершённых кадров (последняя полоса экрана)
+
+uint32_t lvgl_frame_count(void) { return st_frames; }
 static volatile uint32_t st_flush_px;    // пикселей в текущей передаче
 
 static volatile uint8_t  test_run;       // идёт замер полного кадра
@@ -189,6 +192,7 @@ void lvgl_dma_tx_complete(void)
 {
     if (!flush_active) return;
     flush_active = 0;
+    if (flush_disp && lv_display_flush_is_last(flush_disp)) st_frames++;
     perf_xfer_done();
     if (flush_disp) lv_display_flush_ready(flush_disp);
 }

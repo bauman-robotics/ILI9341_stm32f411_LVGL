@@ -66,6 +66,18 @@
     #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"
 #endif
 
+/* Demo-анимация: вращающийся 3D-куб с полной перерисовкой экрана каждый кадр.
+ * 1 — вместо выбранного ниже экрана запускается анимация (замер FPS),
+ * 0 — обычный экран. Период кадра: 16 мс -> до ~60 FPS, 33 мс -> до ~30 FPS. */
+#define ENABLE_ANIM_CUBE   1
+#define ANIM_PERIOD_MS     16
+/* 1 — инвалидировать весь экран каждый кадр (худший случай для тракта),
+ * 0 — только объект куба (он и так на весь экран, разница минимальна) */
+#define ANIM_FULL_REDRAW   1
+/* Толщина рёбер: софт-рендер линий заметно дороже самой передачи,
+ * 1 px — самый быстрый вариант (замерено: 3 px даёт ~-2 FPS). */
+#define ANIM_LINE_WIDTH    1
+
 /* Feature Enable Macros */
 #define ENABLE_COUNTER_UPDATE     1  // Enable counter increment in SysTick
 #define ENABLE_LED_BLINK         1  // Enable LED blinking

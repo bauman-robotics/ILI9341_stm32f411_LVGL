@@ -21,6 +21,8 @@ void create_clock_screen(void);
 /* профилирование перерисовки: счётчики + печать по UART1 раз в секунду */
 void lvgl_perf_init(void);
 void lvgl_perf_tick(void);
+/* число завершённых кадров (последняя полоса экрана) — для честного FPS */
+uint32_t lvgl_frame_count(void);
 /* 1, пока полоса кадра уходит по SPI по DMA (прямые записи в панель запрещены) */
 uint8_t lvgl_flush_busy(void);
 /* вызывается из HAL_SPI_TxCpltCallback: сообщает LVGL, что полоса отправлена */

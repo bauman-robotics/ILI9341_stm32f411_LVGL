@@ -36,6 +36,7 @@
 #include "test_touchscreen_screen.h"
 #include "touchscreen_calibration_screen.h"
 #include "color_test_screen.h"
+#include "anim_test_screen.h"
 #include "config.h"
 
 // Include touchscreen calibration config for dot size and colors
@@ -123,7 +124,9 @@ int main(void)
   lvgl_touchscreen_init();
 
   // Create screen based on configuration
-#if CURRENT_SCREEN_ID == SCREEN_ID_HELLO_WORLD
+#if ENABLE_ANIM_CUBE
+  create_anim_cube_screen();
+#elif CURRENT_SCREEN_ID == SCREEN_ID_HELLO_WORLD
   create_hello_world_screen();
 #elif CURRENT_SCREEN_ID == SCREEN_ID_KEYBOARD
   create_keyboard_screen();
