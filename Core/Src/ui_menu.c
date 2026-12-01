@@ -11,7 +11,8 @@
 #include "lvgl_port.h"          /* create_clock_screen, create_hello_world_screen */
 #include "anim_test_screen.h"   /* create_anim_cube_screen */
 #include "keyboard_screen.h"    /* create_keyboard_screen */
-#include "touch_calib.h"        /* create_touch_calib_screen */
+#include "touch_calib.h"
+#include "uart_chat.h"        /* create_touch_calib_screen */
 
 #include <stdio.h>
 #include <string.h>
@@ -34,6 +35,9 @@ void ui_register_mode_timer(lv_timer_t *t)
 
 static void ui_reset_screen(void)
 {
+    /* Экран удаляется — приёмник UART-текста мог указывать на его объект.
+     * Без этого после перехода приходил бы текст в освобождённую память. */
+    chat_set_sink(NULL);
     for (int i = 0; i < UI_TIMERS_MAX; i++) {
         if (mode_timers[i]) {
             lv_timer_delete(mode_timers[i]);
@@ -63,6 +67,7 @@ static void menu_item_cb(lv_event_t *e)
         case 1: ui_show_cube();        break;
         case 2: ui_show_keyboard();    break;
         case 3: ui_show_touch_calib(); break;
+        case 4: ui_show_bigtext();     break;
         default: break;
     }
 }
@@ -106,6 +111,7 @@ void ui_show_menu(void)
     menu_add_item(scr, "Куб (3D)",  1, 74);
     menu_add_item(scr, "Клавиатура", 2, 112);
     menu_add_item(scr, "Калибровка тача", 3, 150);
+    menu_add_item(scr, "Большой текст",  4, 188);
 }
 
 /* --------------------------------------------------------------------------
@@ -155,6 +161,42 @@ void ui_show_keyboard(void)
     ui_reset_screen();
     ui_log("KEYBOARD");
     create_keyboard_screen();
+}
+
+/* Полноэкранное текстовое окно: сюда пишет и UART, и его же можно читать.
+ * Выход — касание в любом месте экрана. */
+static void bigtext_exit_cb(lv_event_t *e)
+{
+    (void)e;
+    ui_log("BIGTEXT touch -> MENU");
+    ui_show_menu();
+}
+
+void ui_show_bigtext(void)
+{
+    ui_reset_screen();
+    ui_log("BIGTEXT");
+
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+
+    lv_obj_t *ta = lv_textarea_create(scr);
+    lv_obj_set_pos(ta, 0, 0);
+    lv_obj_set_size(ta, DISPLAY_WIDTH, DISPLAY_HEIGHT);
+    lv_textarea_set_text(ta, "");
+    lv_obj_set_style_text_font(ta, &menu_font, 0);
+    lv_obj_set_style_bg_color(ta, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(ta, lv_color_white(), 0);
+    lv_obj_set_style_border_width(ta, 0, 0);
+
+    chat_set_sink(ta);                       /* UART-текст идёт сюда */
+
+    /* Обработчик вешаем на САМО окно, а не на экран: объект экрана живёт
+     * всё время работы и не удаляется lv_obj_clean(), поэтому обработчик
+     * на нём срабатывал бы и в других режимах. */
+    lv_obj_add_event_cb(ta, bigtext_exit_cb, LV_EVENT_CLICKED, NULL);
 }
 
 void ui_show_touch_calib(void)

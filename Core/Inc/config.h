@@ -73,6 +73,10 @@
     #error "No active screen defined! Define one of ACTIVE_SCREEN_* macros"
 #endif
 
+/* 1 — печатать раз в 5 с счётчики приёма UART ([UART] rx=/err=).
+ * Полезно при отладке проводки, в обычной работе засоряет лог. */
+#define UART_RX_DIAG       0
+
 /* Калибровка тача ничего не сохраняет во флеш (отсчёты только печатаются
  * в UART), поэтому выход безопасен: возврат в меню по бездействию. */
 #define TOUCH_CALIB_EXIT_IDLE_MS  15000

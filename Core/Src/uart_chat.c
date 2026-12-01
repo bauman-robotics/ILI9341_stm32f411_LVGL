@@ -6,6 +6,7 @@
 #include "uart_chat.h"
 #include "usart.h"
 #include "ui_menu.h"
+#include "lvgl_touchscreen.h"
 #include "config.h"
 
 #include <stdio.h>
@@ -63,11 +64,37 @@ void chat_set_sink(lv_obj_t *ta)
 static void handle_cmd(const char *cmd)
 {
     const char *name = "?";
+
+    /* эмуляция тачскрина: tap X Y | down X Y | up */
+    if (strncmp(cmd, "tap ", 4) == 0 || strncmp(cmd, "down ", 5) == 0) {
+        int is_down = (cmd[0] == 'd');
+        const char *args = cmd + (is_down ? 5 : 4);
+        int x = 0, y = 0;
+        if (sscanf(args, "%d %d", &x, &y) != 2) {
+            static const char bad[] = "[CMD] touch: нужно X Y\r\n";
+            HAL_UART_Transmit(&huart1, (uint8_t *)bad, sizeof(bad) - 1, 50);
+            return;
+        }
+        lvgl_touch_sim_press(x, y, is_down ? 0 : 120);
+        char b[64];
+        int n = snprintf(b, sizeof(b), "[CMD] touch %s %d,%d\r\n",
+                         is_down ? "down" : "tap", x, y);
+        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        return;
+    }
+    if (strcmp(cmd, "up") == 0) {
+        lvgl_touch_sim_release();
+        static const char ok[] = "[CMD] touch up\r\n";
+        HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
+        return;
+    }
+
     if (strcmp(cmd, "menu") == 0)          { name = "menu";     ui_show_menu(); }
     else if (strcmp(cmd, "clock") == 0)    { name = "clock";    ui_show_clock(); }
     else if (strcmp(cmd, "cube") == 0)     { name = "cube";     ui_show_cube(); }
     else if (strcmp(cmd, "keyboard") == 0) { name = "keyboard"; ui_show_keyboard(); }
     else if (strcmp(cmd, "calib") == 0)    { name = "calib";    ui_show_touch_calib(); }
+    else if (strcmp(cmd, "text") == 0)     { name = "bigtext";  ui_show_bigtext(); }
     else {
         static const char bad[] = "[CMD] unknown\r\n";
         HAL_UART_Transmit(&huart1, (uint8_t *)bad, sizeof(bad) - 1, 50);
@@ -83,6 +110,7 @@ void chat_poll(void)
     static char line[128];
     static int  len;
 
+#if UART_RX_DIAG
     /* диагностика приёма раз в 5 с: видно, доходят ли байты вообще */
     {
         static uint32_t diag_ts;
@@ -95,6 +123,7 @@ void chat_poll(void)
             if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
         }
     }
+#endif
 
     while (ring_tail != ring_head) {
         char c = (char)ring[ring_tail];

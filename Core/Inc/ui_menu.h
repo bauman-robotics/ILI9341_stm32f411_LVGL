@@ -22,6 +22,7 @@ void ui_show_clock(void);
 void ui_show_cube(void);
 void ui_show_keyboard(void);
 void ui_show_touch_calib(void);
+void ui_show_bigtext(void);
 
 /* Конструкторы режимов вызывают это для своих периодических таймеров,
  * чтобы коммутатор мог их удалить при переходе. */

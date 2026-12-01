@@ -13,6 +13,34 @@
 // Extern UART handle
 extern UART_HandleTypeDef huart1;
 
+/* --- инъекция касаний (команды UART) --------------------------------- */
+static volatile int32_t  sim_x, sim_y;
+static volatile uint8_t  sim_on;          /* 1 — нажатие эмулируется */
+static volatile uint32_t sim_release_at;  /* когда отпустить (0 — вручную) */
+
+void lvgl_touch_sim_press(int32_t x, int32_t y, uint32_t hold_ms)
+{
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x > 319) x = 319;
+    if (y > 239) y = 239;
+    sim_x = x;
+    sim_y = y;
+    sim_on = 1;
+    sim_release_at = hold_ms ? (HAL_GetTick() + hold_ms) : 0;
+}
+
+void lvgl_touch_sim_release(void)
+{
+    sim_on = 0;
+    sim_release_at = 0;
+}
+
+uint8_t lvgl_touch_sim_active(void)
+{
+    return sim_on;
+}
+
 /**
  * @brief LVGL touchscreen read callback
  * @param indev LVGL input device
@@ -20,6 +48,20 @@ extern UART_HandleTypeDef huart1;
  */
 void lvgl_touchscreen_read(lv_indev_t *indev, lv_indev_data_t *data) {
     int32_t x, y;
+
+    /* эмуляция касания: она главнее реального тача */
+    if (sim_on) {
+        if (sim_release_at && HAL_GetTick() >= sim_release_at) {
+            sim_on = 0;
+            sim_release_at = 0;
+            data->state = LV_INDEV_STATE_RELEASED;
+            return;
+        }
+        data->point.x = sim_x;
+        data->point.y = sim_y;
+        data->state = LV_INDEV_STATE_PRESSED;
+        return;
+    }
 
     // Читаем координаты из touchscreen драйвера
     if (Touchscreen_ReadXY(&x, &y)) {
