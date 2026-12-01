@@ -14,6 +14,7 @@
 #include "usb_device.h"
 
 #include <stdio.h>
+#include "fault_log.h"
 
 extern volatile uint32_t usb_ev_reset, usb_ev_setup, usb_ev_sof, usb_ev_out, usb_ev_in;
 extern volatile uint32_t main_loop_count;
@@ -62,6 +63,9 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t *pbuf, uint16_t length)
     (void)length;
     switch (cmd) {
     case CDC_SET_CONTROL_LINE_STATE:
+        /* сбрасываем флаг занятости: предыдущая передача могла не завершиться
+         * (хост не читал), и без этого новые сообщения не уходят */
+        tx_busy = 0;
         /* хост поднял DTR — считаем порт открытым и шлём приветствие */
         cdc_ready = 1;
         CDC_Init_FS();
@@ -75,6 +79,19 @@ static int8_t CDC_Control_FS(uint8_t cmd, uint8_t *pbuf, uint16_t length)
                              (unsigned long)usb_ev_sof, (unsigned long)usb_ev_out,
                              (unsigned long)usb_ev_in);
             if (n > 0) cdc_send(buf, (unsigned)n);
+
+            /* если прошлая загрузка закончилась падением — рассказать */
+            const fault_rec_t *f = fault_log_get();
+            if (f) {
+                n = snprintf(buf, sizeof(buf),
+                             "[FAULT] cfsr=0x%08lX hfsr=0x%08lX pc=0x%08lX "
+                             "lr=0x%08lX mmfar=0x%08lX bfar=0x%08lX\r\n",
+                             (unsigned long)f->cfsr, (unsigned long)f->hfsr,
+                             (unsigned long)f->pc, (unsigned long)f->lr,
+                             (unsigned long)f->mmfar, (unsigned long)f->bfar);
+                if (n > 0) cdc_send(buf, (unsigned)n);
+                fault_log_clear();
+            }
         }
         break;
     default:

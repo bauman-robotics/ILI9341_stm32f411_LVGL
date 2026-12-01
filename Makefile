@@ -61,6 +61,7 @@ Core/Src/uart_chat.c \
 Core/Src/ui_demo.c \
 Core/Src/touch_test.c \
 Core/Src/config_store.c \
+Core/Src/fault_log.c \
 Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_core.c \
 Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ctlreq.c \
 Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ioreq.c \

@@ -148,6 +148,16 @@ SECTIONS
   
   /* Uninitialized data section */
   . = ALIGN(4);
+  /* Секция, которая НЕ обнуляется при старте: сюда пишем причину падения,
+   * чтобы прочитать её после сброса. */
+  .noinit (NOLOAD) :
+  {
+    . = ALIGN(4);
+    *(.noinit)
+    *(.noinit*)
+    . = ALIGN(4);
+  } >RAM AT> FLASH
+
   .bss :
   {
     /* This is used by the startup in order to initialize the .bss secion */
