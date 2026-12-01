@@ -45,4 +45,4 @@ _lv_cache_*
 
 examples/
 
-temp_projects/__pycache__/
+temp_projects/
