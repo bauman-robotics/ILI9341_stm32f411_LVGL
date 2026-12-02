@@ -513,6 +513,10 @@ void ui_show_bigtext(void)
  * зелёные буквы. Текст приходит по UART-строке (chat sink), как в bigtext. */
 void ui_show_asr(void)
 {
+    /* Перерисовка того же экрана — не «выход»: сбрасываем флаг до чистки,
+     * иначе уйдёт «[ASR] off» и хост остановит распознавание (получались
+     * качели: on -> off -> on). */
+    asr_screen_active = 0;
     ui_reset_screen();
     ui_log("ASR");
 
