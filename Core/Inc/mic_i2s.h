@@ -58,4 +58,7 @@ void MIC_SetGainShift(int g);
 /* Дамп сырого потока: 16-битные куски с флагом канала L/R. */
 void MIC_DumpStream(void);
 
+/* Выгрузка отсчётов на ПК hex-строками (ms — длительность, до 3000). */
+void MIC_RecordHex(uint32_t ms);
+
 #endif /* MIC_I2S_H */

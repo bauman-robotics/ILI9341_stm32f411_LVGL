@@ -204,6 +204,10 @@ static void handle_cmd(const char *cmd)
         MIC_SetDiv((uint32_t)div, (uint32_t)odd);
         return;
     }
+    if (strncmp(cmd, "micrec", 6) == 0) {
+        MIC_RecordHex((uint32_t)atoi(cmd + 6));
+        return;
+    }
     if (strcmp(cmd, "micdump") == 0) {
         MIC_DumpStream();
         return;

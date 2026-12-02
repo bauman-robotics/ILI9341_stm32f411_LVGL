@@ -454,6 +454,35 @@ void MIC_DumpStream(void)
     }
 }
 
+
+/* Выгрузка отсчётов на ПК: hex-строки "D<4 цифры>" по 32 сэмпла.
+ * Формат текстовый, потому что канал CDC у нас используется и для команд. */
+void MIC_RecordHex(uint32_t ms)
+{
+    if (!mic_ready) { chat_send("[MIC] не готов"); return; }
+    if (ms > 3000U) ms = 3000U;
+
+    static int16_t buf[256];
+    uint32_t t0 = HAL_GetTick();
+    uint32_t total = 0;
+
+    chat_send("[MIC] запись началась");
+    while ((HAL_GetTick() - t0) < ms) {
+        uint16_t got = mic_poll_left(buf, sizeof(buf) / sizeof(buf[0]));
+        if (got == 0) break;
+        for (uint16_t i = 0; i < got; i++) {
+            char hx[8];
+            snprintf(hx, sizeof(hx), "D%04X", (uint16_t)buf[i]);
+            chat_send_raw((const uint8_t *)hx, 5);
+            total++;
+        }
+    }
+    char b[96];
+    int k = snprintf(b, sizeof(b), "\r\n[MIC] запись окончена: %lu сэмплов\r\n",
+                     (unsigned long)total);
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
 #else  /* ENABLE_I2S_MIC == 0 */
 
 void MIC_Init(void) { }
@@ -469,5 +498,6 @@ void MIC_PollCapture(void) { }
 void MIC_SetHalf(int h) { (void)h; }
 void MIC_SetGainShift(int g) { (void)g; }
 void MIC_DumpStream(void) { }
+void MIC_RecordHex(uint32_t ms) { (void)ms; }
 
 #endif /* ENABLE_I2S_MIC */
