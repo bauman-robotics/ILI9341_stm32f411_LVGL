@@ -234,7 +234,10 @@ static void date_font_init(void)
 {
     if (date_font_ready) return;
     memcpy(&date_font_lg, &lv_font_week30, sizeof(date_font_lg));
-    date_font_lg.fallback = &lv_font_montserrat_30;
+    /* Запасной шрифт — уже собранный мелкий Montserrat 14, а не 30-пиксельный:
+     * он весил 41 КБ флеша ради глифов, которые в строке даты не встречаются
+     * (week30 содержит Пн..Вс, цифры, точку, запятую и двоеточие). */
+    date_font_lg.fallback = &lv_font_montserrat_14;
     date_font_ready = 1;
 }
 
