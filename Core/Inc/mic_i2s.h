@@ -64,4 +64,7 @@ void MIC_RecordHex(uint32_t ms);
 /* Кусок отсчётов hex-строками, до 128 штук. */
 void MIC_RawChunk(uint32_t count);
 
+/* micraw отдаёт все куски подряд (для разбора структуры потока). */
+void MIC_SetRawAll(int on);
+
 #endif /* MIC_I2S_H */

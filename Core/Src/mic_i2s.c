@@ -21,13 +21,16 @@ static DMA_HandleTypeDef hdma_i2s_tx;
 static DMA_HandleTypeDef hdma_i2s_rx;
 static uint16_t mic_tx[512];             /* «тишина» для TX-половины           */
 static int mic_use_half;
-static int mic_gain_shift = 5;   /* цифровое усиление: 0..6 (x1..x64), как GAIN_SHIFT у BPI */
+static int mic_raw_all;    /* micraw отдаёт все куски, включая нули */
+static int mic_gain_shift = 0;   /* цифровое усиление: 0..6 (x1..x64), как GAIN_SHIFT у BPI */
 static uint16_t last_hi;   /* старшая половина текущего слота */   /* 0 — старшая половина 32-битного слота, 1 — младшая */
 static uint16_t mic_rx[512];     /* для блокирующего HAL-обмена            */
-static uint32_t mic_rx32[256];   /* сэмплы I2S, по 32 бита (24 данных + нули) */
+static uint32_t mic_rx32[256];
+static uint16_t mic_dma[512];     /* циклический DMA приёма (режим PB5) */   /* сэмплы I2S, по 32 бита (24 данных + нули) */
 static int mic_ready;
 /* Чтение DR приёмника опросом (определение ниже). */
 static uint16_t mic_poll_fill(void);
+static int16_t  mic_apply_gain(int16_t v);
 /* Метки этапов инициализации: если плата зависла, отладчик покажет, на каком */
 volatile uint32_t mic_stage;
 volatile uint32_t mic_err;      /* код возврата HAL_I2S_Init */
@@ -71,7 +74,7 @@ void HAL_I2S_MspInit(I2S_HandleTypeDef *hi2s)
     hdma_i2s_tx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
     HAL_DMA_Init(&hdma_i2s_tx);
 
-    hdma_i2s_rx.Instance = DMA1_Stream0;
+    hdma_i2s_rx.Instance = DMA1_Stream2;
     hdma_i2s_rx.Init.Channel = DMA_CHANNEL_0;
     hdma_i2s_rx.Init.Direction = DMA_PERIPH_TO_MEMORY;
     hdma_i2s_rx.Init.PeriphInc = DMA_PINC_DISABLE;
@@ -85,9 +88,18 @@ void HAL_I2S_MspInit(I2S_HandleTypeDef *hi2s)
 
     HAL_NVIC_SetPriority(DMA1_Stream5_IRQn, 6, 0);   /* ниже дисплея и UART */
     HAL_NVIC_EnableIRQ(DMA1_Stream5_IRQn);
-    HAL_NVIC_SetPriority(DMA1_Stream0_IRQn, 6, 0);
-    HAL_NVIC_EnableIRQ(DMA1_Stream0_IRQn);
+    HAL_NVIC_SetPriority(DMA1_Stream2_IRQn, 6, 0);
+    HAL_NVIC_EnableIRQ(DMA1_Stream2_IRQn);
 
+#if MIC_USE_SD_PB5
+    /* PB5 — I2S3_SD (AF6): вход микрофона у основного блока I2S3.
+     * У основного блока приёмный DMA работает штатно — в отличие от I2S3ext. */
+    gpio.Pin = GPIO_PIN_5;
+    gpio.Mode = GPIO_MODE_AF_PP;
+    gpio.Pull = GPIO_PULLDOWN;
+    gpio.Alternate = GPIO_AF6_SPI3;
+    HAL_GPIO_Init(GPIOB, &gpio);
+#else
     /* PB4 — I2S3ext_SD: вход от микрофона.
      * ВНИМАНИЕ: по таблице alternate function у PB4 это AF7, а не AF6!
      *   AF6 = SPI3_MISO, AF7 = I2S3ext_SD.
@@ -98,6 +110,7 @@ void HAL_I2S_MspInit(I2S_HandleTypeDef *hi2s)
     gpio.Pull = GPIO_PULLDOWN;
     gpio.Alternate = GPIO_AF7_SPI3;
     HAL_GPIO_Init(GPIOB, &gpio);
+#endif
 }
 
 void HAL_I2S_MspDeInit(I2S_HandleTypeDef *hi2s)
@@ -145,7 +158,11 @@ void MIC_Init(void)
 
     mic_stage = 2;   /* HAL_I2S_Init */
     hi2s3.Instance = SPI3;
-    hi2s3.Init.Mode = I2S_MODE_MASTER_TX;
+#if MIC_USE_SD_PB5
+    hi2s3.Init.Mode = I2S_MODE_MASTER_RX;   /* микрофон: мастер-приём */
+#else
+    hi2s3.Init.Mode = I2S_MODE_MASTER_TX;   /* полный дуплекс через ext */
+#endif
     hi2s3.Init.Standard = I2S_STANDARD_PHILLIPS;
     hi2s3.Init.DataFormat = I2S_DATAFORMAT_32B;   /* INMP441: 24 бита в 32-битном слоте */
     hi2s3.Init.MCLKOutput = I2S_MCLKOUTPUT_DISABLE;
@@ -156,7 +173,11 @@ void MIC_Init(void)
     hi2s3.Init.CPOL = I2S_CPOL_LOW;
     hi2s3.Init.ClockSource = I2S_CLOCK_PLL;
     /* Вход микрофона висит на I2S3ext — он включается только в full-duplex */
+#if MIC_USE_SD_PB5
+    hi2s3.Init.FullDuplexMode = I2S_FULLDUPLEXMODE_DISABLE;
+#else
     hi2s3.Init.FullDuplexMode = I2S_FULLDUPLEXMODE_ENABLE;
+#endif
 
     mic_stage = 20;  /* внутри HAL_I2S_Init */
     HAL_StatusTypeDef st = HAL_I2S_Init(&hi2s3);
@@ -229,38 +250,59 @@ static uint16_t mic_poll_fill(void)
  * 0 = левый слот, 1 = правый. Иначе половина выборки — нули правого канала. */
 static uint16_t mic_poll_left(int16_t *out, uint16_t n)
 {
+#if MIC_USE_SD_PB5
+    /* Приём основным блоком: данные уже лежат в циклическом DMA-буфере,
+     * ничего не теряется. Просто снимаем копию и применяем усиление. */
+    if (n > sizeof(mic_dma) / sizeof(mic_dma[0])) n = sizeof(mic_dma) / sizeof(mic_dma[0]);
+    for (uint16_t i = 0; i < n; i++) out[i] = mic_apply_gain((int16_t)mic_dma[i]);
+    return n;
+#else
     SPI_TypeDef *ext = I2SxEXT(SPI3);
     uint16_t got = 0;
     uint32_t guard = 0;
     CLEAR_BIT(ext->CR2, SPI_CR2_RXDMAEN);
 
-    /* Просто читаем все 16-битные куски подряд и отбрасываем точные нули:
-     * дамп потока показал, что на кадр приходится один кусок с данными и
-     * один-два нулевых (второй канал микрофон не ведёт). Флаг CHSIDE при
-     * опросе читается нестабильно, поэтому на него не опираемся. */
+    /* Кадр приходит как [0][значимый кусок][0] и т.п.: берём все ненулевые
+     * куски подряд. Проверено спектром: тон генератора 500 Гц виден ровно
+     * на 500 Гц, значит частота дискретизации 16 740 Гц верна. */
     while (got < n && guard < 4000000U) {
         guard++;
         if (ext->SR & SPI_SR_RXNE) {
             int16_t v = (int16_t)(ext->DR & 0xFFFFU);
             if (v != 0) {
-                int32_t a = (int32_t)v << mic_gain_shift;
-                if (a > 32767) a = 32767;
-                if (a < -32768) a = -32768;
-                out[got++] = (int16_t)a;
+                out[got++] = (int16_t)mic_apply_gain(v);
             }
         }
     }
     return got;
+#endif
 }
 
+/* Усиление: shift > 0 — влево (x2, x4...), shift < 0 — вправо (ослабление).
+ * Отрицательные значения нужны, когда микрофон перегружен: телефон рядом
+ * на громкости 60-70 % давал клиппинг 39 % и звук превращался в шум. */
+static int16_t mic_apply_gain(int16_t v)
+{
+    int32_t a = v;
+    if (mic_gain_shift > 0) {
+        a = (int32_t)v << mic_gain_shift;
+    } else if (mic_gain_shift < 0) {
+        a = (int32_t)v >> (-mic_gain_shift);
+    }
+    if (a > 32767) a = 32767;
+    if (a < -32768) a = -32768;
+    return (int16_t)a;
+}
 
 void MIC_SetGainShift(int g)
 {
-    if (g < 0) g = 0;
+    if (g < -4) g = -4;
     if (g > 6) g = 6;
     mic_gain_shift = g;
     char b[96];
-    int k = snprintf(b, sizeof(b), "[MIC] усиление: x%d (shift=%d)\r\n", 1 << g, g);
+    int k;
+    if (g >= 0) k = snprintf(b, sizeof(b), "[MIC] усиление: x%d (shift=%d)\r\n", 1 << g, g);
+    else        k = snprintf(b, sizeof(b), "[MIC] ослабление: /%d (shift=%d)\r\n", 1 << (-g), g);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
@@ -299,6 +341,17 @@ void MIC_ClockOnly(int on)
 {
     if (!mic_ready) { chat_send("[MIC] не готов"); return; }
     if (on) {
+#if MIC_USE_SD_PB5
+        /* Мастер-приём: циклический DMA, отсчёты не теряются */
+        if (HAL_I2S_Receive_DMA(&hi2s3, mic_dma,
+                                sizeof(mic_dma) / sizeof(mic_dma[0])) == HAL_OK) {
+            chat_send("[MIC] приём по DMA идёт: BCLK≈1.07 МГц, WS≈16.7 кГц. "
+                      "Стоп: CMD:micstop");
+        } else {
+            chat_send("[MIC] DMA не запустился");
+        }
+        return;
+#endif
         HAL_StatusTypeDef st = HAL_I2SEx_TransmitReceive_DMA(&hi2s3, mic_tx, mic_rx,
                                                              sizeof(mic_rx) / sizeof(mic_rx[0]));
         if (st == HAL_OK) {
@@ -370,7 +423,7 @@ void MIC_PinActivity(void)
 }
 
 void DMA1_Stream5_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_i2s_tx); }
-void DMA1_Stream0_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_i2s_rx); }
+void DMA1_Stream2_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_i2s_rx); }
 
 void MIC_Report(void)
 {
@@ -487,14 +540,32 @@ void MIC_RecordHex(uint32_t ms)
 /* Небольшой кусок отсчётов hex-строками (до 128). Крупная порция роняла
  * плату — непонятно, в чём дело (похоже на переполнение в отправке CDC),
  * поэтому хост забирает данные мелкими порциями. */
+void MIC_SetRawAll(int on) { mic_raw_all = on ? 1 : 0; }
+
 void MIC_RawChunk(uint32_t count)
 {
     if (!mic_ready) { chat_send("[MIC] не готов"); return; }
     if (count == 0) count = 64;
     if (count > 128) count = 128;
 
+    /* Режим разбора: отдаём ВСЕ куски подряд, включая нулевые. Так хост
+     * видит реальную структуру потока и может подобрать шаг сам. */
     static int16_t buf[128];
-    uint16_t got = mic_poll_left(buf, (uint16_t)count);
+    static int16_t rawbuf[128];
+    uint16_t got;
+    if (mic_raw_all) {
+        SPI_TypeDef *ext = I2SxEXT(SPI3);
+        got = 0;
+        CLEAR_BIT(ext->CR2, SPI_CR2_RXDMAEN);
+        uint32_t guard = 0;
+        while (got < count && guard < 4000000U) {
+            guard++;
+            if (ext->SR & SPI_SR_RXNE) rawbuf[got++] = (int16_t)(ext->DR & 0xFFFFU);
+        }
+        memcpy(buf, rawbuf, (size_t)got * sizeof(int16_t));
+    } else {
+        got = mic_poll_left(buf, (uint16_t)count);
+    }
     if (got == 0) { chat_send("[MIC] DR пуст"); return; }
 
     for (uint16_t i = 0; i < got; i++) {
@@ -524,5 +595,6 @@ void MIC_SetGainShift(int g) { (void)g; }
 void MIC_DumpStream(void) { }
 void MIC_RecordHex(uint32_t ms) { (void)ms; }
 void MIC_RawChunk(uint32_t count) { (void)count; }
+void MIC_SetRawAll(int on) { (void)on; }
 
 #endif /* ENABLE_I2S_MIC */
