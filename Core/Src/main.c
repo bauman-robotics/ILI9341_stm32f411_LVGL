@@ -42,6 +42,8 @@
 #include "uart_chat.h"
 #include "ui_image.h"
 #include "mic_i2s.h"
+#include "link_peer.h"
+#include "link_peer.h"
 #include "usb_device.h"
 #include "config.h"
 
@@ -128,6 +130,9 @@ int main(void)
 #if ENABLE_I2S_MIC
   MIC_Init();   /* audio optional: after USB so CDC is not blocked */
 #endif
+#if ENABLE_PEER_UART
+  PEER_Init();   /* линк со вторым МК (USART2) */
+#endif
 
   // Initialize display
   ILI9341_Init();
@@ -183,6 +188,9 @@ chat_send_raw((const uint8_t *)uart_buf_1, (uint32_t)strlen(uart_buf_1));
     chat_poll();   /* принятый по UART текст -> в поле ввода */
 #if ENABLE_I2S_MIC
     if (MIC_RunActive()) MIC_RunStep();
+#endif
+#if ENABLE_PEER_UART
+    PEER_Poll();
 #endif
     /* Пока идёт вывод картинки, LVGL не трогаем: любая его перерисовка
      * закрасит полосы, которые пишутся прямо в панель. */

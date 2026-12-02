@@ -123,6 +123,16 @@
 #ifndef HOST_SCREEN_COMBINED
 #define HOST_SCREEN_COMBINED 1
 #endif
+/* Отдельный UART-линк со вторым МК (COBS-кадры). Не путать с интерфейсом
+ * хоста: хост у нас по USB CDC, а это отдельная шина для плата-плата.
+ * Пины USART1: PA9 — TX, PA10 — RX. */
+#ifndef ENABLE_PEER_UART
+#define ENABLE_PEER_UART   1
+#endif
+#ifndef PEER_UART_BAUD
+#define PEER_UART_BAUD     921600U
+#endif
+
 #define ENABLE_UART_RX     (APP_IFACE == APP_IFACE_UART)
 /* UART только в режиме UART: в CDC-режиме он не нужен (переходник отключён),
  * а раньше оставался запасным каналом — именно в нём жила бесконечная

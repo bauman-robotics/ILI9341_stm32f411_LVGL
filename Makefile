@@ -62,6 +62,7 @@ Core/Src/ui_demo.c \
 Core/Src/touch_test.c \
 Core/Src/config_store.c \
 Core/Src/mic_i2s.c \
+Core/Src/link_peer.c \
 Core/Src/cmd_bin.c \
 Core/Src/ui_image.c \
 Core/Src/fault_log.c \

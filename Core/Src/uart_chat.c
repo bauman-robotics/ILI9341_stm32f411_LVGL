@@ -12,6 +12,7 @@
 #include "touchscreen.h"
 #include "config_store.h"
 #include "mic_i2s.h"
+#include "link_peer.h"
 #include "cmd_bin.h"
 #include "ui_image.h"
 #include "config.h"
@@ -48,6 +49,14 @@ void chat_init(void)
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
+#if ENABLE_PEER_UART
+    /* USART2 — линк со вторым МК, у него свой разбор кадров */
+    if (huart->Instance == USART2) {
+        extern void PEER_OnRxByte(uint8_t b);
+        PEER_OnRxByte(rx_byte);
+        return;
+    }
+#endif
     if (huart->Instance == USART1) {
         uint16_t next = (uint16_t)((ring_head + 1) % RX_RING);
         if (next != ring_tail) {          /* при переполнении байт теряем */
@@ -245,6 +254,24 @@ static void handle_cmd(const char *cmd)
     }
     if (strcmp(cmd, "mic") == 0) {
         MIC_Report();
+        return;
+    }
+    if (strcmp(cmd, "peer") == 0) {
+        peer_stats_t st;
+        PEER_GetStats(&st);
+        char b[160];
+        int n = snprintf(b, sizeof(b),
+                         "[PEER] USART2 %u бод: принято %lu, отправлено %lu, "
+                         "ошибок rx %lu / tx %lu\r\n",
+                         (unsigned)PEER_UART_BAUD,
+                         (unsigned long)st.rx_frames, (unsigned long)st.tx_frames,
+                         (unsigned long)st.rx_errors, (unsigned long)st.tx_errors);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+        return;
+    }
+    if (strcmp(cmd, "peerping") == 0) {
+        int rc = PEER_Send(PEER_OP_PING, NULL, 0);
+        chat_send(rc == 0 ? "[PEER] PING отправлен" : "[PEER] не отправилось");
         return;
     }
     if (strcmp(cmd, "mem") == 0) {

@@ -358,6 +358,7 @@ npx lv_font_conv@1.5.2 --no-compress --bpp 4 --size 18 \
 | [info/40_image_stream.md](info/40_image_stream.md) | режим «Картинка»: COBS, полосы, измеренная скорость |
 | [CHANGELOG.md](CHANGELOG.md) | история изменений по датам |
 | [info/41_optimization_log.md](info/41_optimization_log.md) | журнал оптимизаций: что приняли, что отклонили и почему |
+| [info/42_peer_uart.md](info/42_peer_uart.md) | линк со вторым МК по USART2: флаги, протокол, ресурсы |
 
 Сценарий показа с компьютера — `demo/demo_play.py` в корне проекта
 (проигрывает те же сцены по UART, подписи можно править на лету).
