@@ -263,16 +263,22 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
      * Микрофон с L/R на GND отдаёт данные в ЛЕВЫЙ канал, значит нужен
      * L_msb — каждый четвёртый полуслово. Иначе частота выборки выходит
      * вчетверо выше и тон «уезжает» (500 Гц выглядит как 2000 Гц). */
-    /* 32-битный слот = одно слово. Кадр = [левый][правый], микрофон с L/R
-     * на GND отдаёт данные в левый канал, поэтому берём каждое второе слово,
-     * а из него — младшие 16 бит (там реально лежит сигнал). */
-    uint16_t avail = (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]) / 2U);
-    if (n > avail) n = avail;
-    for (uint16_t i = 0; i < n; i++) {
-        uint32_t w = mic_dma[(uint32_t)i * 2U];
-        out[i] = mic_apply_gain((int16_t)(w & 0xFFFFU));
+    /* Дамп DMA-буфера показал структуру кадра:
+     *     [0000] [0000] [MSB отсчёта] [LSB отсчёта]
+     * То есть на кадр приходится 4 слова, из них два нулевых, затем старшая
+     * половина (там сигнал) и младшая (там шум и остаток 24-битного слова).
+     * Берём первый ненулевой после нуля — это и есть отсчёт левого канала. */
+    uint16_t got2 = 0;
+    int prev_zero = 1;
+    uint16_t total = (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]));
+    for (uint16_t i = 0; i < total && got2 < n; i++) {
+        int16_t v = (int16_t)(mic_dma[i] & 0xFFFFU);
+        if (v == 0) { prev_zero = 1; continue; }
+        if (!prev_zero) continue;          /* младшая половина — пропускаем */
+        prev_zero = 0;
+        out[got2++] = mic_apply_gain(v);
     }
-    return n;
+    return got2;    return n;
 #else
     SPI_TypeDef *ext = I2SxEXT(SPI3);
     uint16_t got = 0;
