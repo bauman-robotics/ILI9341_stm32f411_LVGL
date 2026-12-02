@@ -31,6 +31,7 @@ LV_FONT_DECLARE(lv_font_menu18);   /* DejaVu 18: полная кириллица
 static lv_timer_t *mode_timers[UI_TIMERS_MAX];
 
 static lv_obj_t *vis_dot;      /* маркер эмулированного касания */
+static uint8_t   asr_screen_active;   /* открыт экран «Ассистент» */
 
 /* Единая палитра интерфейса (та же, что на экране часов). */
 #define UI_BG           lv_color_black()
@@ -106,6 +107,13 @@ void ui_reset_screen(void)
             mode_timers[i] = NULL;
         }
     }
+    /* Ушли с экрана ассистента — скажем хосту, чтобы он остановил
+     * распознавание (см. pollLog в GUI). */
+    if (asr_screen_active) {
+        asr_screen_active = 0;
+        chat_send("[ASR] off");
+    }
+
     lv_obj_t *scr = lv_screen_active();
     if (scr) lv_obj_clean(scr);
 }
@@ -208,9 +216,9 @@ void ui_show_menu(void)
 #else
     menu_add_item(scr, "Большой текст",  4, 126);
 #endif
-    /* «Аудио» и «Ассистент» — рядом: визуализация и распознанный текст. */
-    menu_add_item_at(scr, "Аудио",     5, 30,  158, 126);
-    menu_add_item_at(scr, "Ассистент", 7, 164, 158, 126);
+    /* Две отдельные строки: подписи длиннее, в половину ширины не влезают. */
+    menu_add_item(scr, "Визуализация звука", 5, 158);
+    menu_add_item(scr, "Ассистент",          7, 190);
 #if ENABLE_IMAGE_MODE && !HOST_SCREEN_COMBINED
     menu_add_item(scr, "Картинка",       6, 190);
 #endif
@@ -535,6 +543,11 @@ void ui_show_asr(void)
 
     chat_set_sink(ta);                       /* текст с ПК идёт сюда */
     lv_obj_add_event_cb(ta, bigtext_exit_cb, LV_EVENT_CLICKED, NULL);
+
+    /* Сказать хосту: ассистент открыт с платы — поднимай поток и распознавание.
+     * GUI видит это в логе (/api/log) и сам запускает ассистента. */
+    asr_screen_active = 1;
+    chat_send("[ASR] on");
 }
 
 void ui_show_colors(void)
