@@ -52,4 +52,10 @@ void MIC_PollCapture(void);
 /* Выбрать половину 32-битного слота: 0 — старшая, 1 — младшая. */
 void MIC_SetHalf(int h);
 
+/* Цифровое усиление 2^shift, 0..6 (как GAIN_SHIFT в проекте BPI). */
+void MIC_SetGainShift(int g);
+
+/* Дамп сырого потока: 16-битные куски с флагом канала L/R. */
+void MIC_DumpStream(void);
+
 #endif /* MIC_I2S_H */

@@ -21,6 +21,7 @@ static DMA_HandleTypeDef hdma_i2s_tx;
 static DMA_HandleTypeDef hdma_i2s_rx;
 static uint16_t mic_tx[512];             /* «тишина» для TX-половины           */
 static int mic_use_half;
+static int mic_gain_shift = 5;   /* цифровое усиление: 0..6 (x1..x64), как GAIN_SHIFT у BPI */
 static uint16_t last_hi;   /* старшая половина текущего слота */   /* 0 — старшая половина 32-битного слота, 1 — младшая */
 static uint16_t mic_rx[512];     /* для блокирующего HAL-обмена            */
 static uint32_t mic_rx32[256];   /* сэмплы I2S, по 32 бита (24 данных + нули) */
@@ -231,53 +232,21 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
     SPI_TypeDef *ext = I2SxEXT(SPI3);
     uint16_t got = 0;
     uint32_t guard = 0;
-    static int half = 0;   /* 0 — старшая половина слота, 1 — младшая */
-    half = 0;
     CLEAR_BIT(ext->CR2, SPI_CR2_RXDMAEN);
 
-    /* Пересинхронизация: ждём перехода на левый слот, чтобы half стартовал
-     * с начала кадра, иначе первый сэмпл может оказаться младшей половиной. */
-    {
-        int prev = -1;
-        while (guard < 200000U) {
-            guard++;
-            if (ext->SR & SPI_SR_RXNE) {
-                int left = ((ext->SR & SPI_SR_CHSIDE) == 0);
-                (void)ext->DR;
-                if (left && prev == 1) break;
-                prev = left;
-            }
-        }
-        guard = 0;
-    }
-
+    /* Просто читаем все 16-битные куски подряд и отбрасываем точные нули:
+     * дамп потока показал, что на кадр приходится один кусок с данными и
+     * один-два нулевых (второй канал микрофон не ведёт). Флаг CHSIDE при
+     * опросе читается нестабильно, поэтому на него не опираемся. */
     while (got < n && guard < 4000000U) {
         guard++;
         if (ext->SR & SPI_SR_RXNE) {
-            int left = ((ext->SR & SPI_SR_CHSIDE) == 0);
-            uint32_t w = ext->DR;
-            if (left) {
-                /* Слот приходит двумя 16-битными доступами: старшая половина
-                 * и младшая. Склеиваем в 24-битное значение, как в рабочем
-                 * проекте (int32 → >>8 → усиление → >>8). */
-                if (mic_use_half == 0) {
-                    /* собираем только старшую половину (режим отладки) */
-                    out[got++] = (int16_t)(w & 0xFFFFU);
-                } else {
-                    if (half == 0) {
-                        last_hi = (uint16_t)(w & 0xFFFFU);
-                    } else if (got < n) {
-                        int32_t v24 = ((int32_t)last_hi << 8) |
-                                      ((int32_t)(w & 0xFFFFU) >> 8);
-                        if (v24 & 0x00800000) v24 -= 0x01000000;   /* знак */
-                        /* усиление ×32 как GAIN_SHIFT=5, с насыщением */
-                        int32_t a = v24 * 32;
-                        if (a > 8388607) a = 8388607;
-                        if (a < -8388608) a = -8388608;
-                        out[got++] = (int16_t)(a >> 8);
-                    }
-                }
-                half ^= 1;
+            int16_t v = (int16_t)(ext->DR & 0xFFFFU);
+            if (v != 0) {
+                int32_t a = (int32_t)v << mic_gain_shift;
+                if (a > 32767) a = 32767;
+                if (a < -32768) a = -32768;
+                out[got++] = (int16_t)a;
             }
         }
     }
@@ -285,14 +254,18 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
 }
 
 
-/* Выбрать, какую половину 32-битного слота читать: 0 — старшую, 1 — младшую. */
-void MIC_SetHalf(int h)
+void MIC_SetGainShift(int g)
 {
-    mic_use_half = h & 1;
+    if (g < 0) g = 0;
+    if (g > 6) g = 6;
+    mic_gain_shift = g;
     char b[96];
-    int k = snprintf(b, sizeof(b), "[MIC] половина слота: %d\r\n", mic_use_half);
+    int k = snprintf(b, sizeof(b), "[MIC] усиление: x%d (shift=%d)\r\n", 1 << g, g);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
+
+/* Оставлено для совместимости: старый переключатель половины слота. */
+void MIC_SetHalf(int h) { (void)h; }
 
 void MIC_PollCapture(void)
 {
@@ -438,15 +411,47 @@ void MIC_Report(void)
         sum2 += (int64_t)(d * d);
     }
     double ac_rms = got ? sqrt((double)sum2 / got) : 0.0;
-    char b[230];
+    /* Пик считаем ПОСЛЕ вычитания смещения: иначе постоянная составляющая
+     * (у нас около +2700) выдаёт «громкую тишину» на -21 dBFS. */
+    int peak = 1;
+    for (uint16_t i = 0; i < got; i++) {
+        int d = left[i] - (int)mean;
+        if (d < 0) d = -d;
+        if (d > peak) peak = d;
+    }
+    double dbfs = 20.0 * log10((peak > 0 ? peak : 1) / 32768.0);
+    char b[200];
     int k = snprintf(b, sizeof(b),
-                     "[MIC] n=%u | размах=%d | смещение=%.0f | AC rms=%.1f\r\n"
-                     "[MIC] HEX: %04X %04X %04X %04X %04X %04X %04X %04X\r\n",
-                     (unsigned)got, (int)vmax - (int)vmin, mean, ac_rms,
-                     (uint16_t)left[0], (uint16_t)left[1], (uint16_t)left[2],
-                     (uint16_t)left[3], (uint16_t)left[4], (uint16_t)left[5],
-                     (uint16_t)left[6], (uint16_t)left[7]);
+                     "[MIC] x%d | пик=%d (%.1f dBFS) | AC rms=%.1f | размах=%d | HEX %04X %04X\r\n",
+                     1 << mic_gain_shift, peak, dbfs, ac_rms,
+                     (int)vmax - (int)vmin,
+                     (uint16_t)left[0], (uint16_t)left[1]);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
+
+/* Дамп сырого потока: 64 куска по 16 бит с флагом канала.
+ * Нужен, чтобы разобрать структуру слота (где старшие биты, где канал). */
+void MIC_DumpStream(void)
+{
+    if (!mic_ready) { chat_send("[MIC] не готов"); return; }
+    SPI_TypeDef *ext = I2SxEXT(SPI3);
+    CLEAR_BIT(ext->CR2, SPI_CR2_RXDMAEN);
+
+    char buf[120];
+    int n = 0;
+    for (int i = 0; i < 64; i++) {
+        uint32_t guard = 0;
+        while (!(ext->SR & SPI_SR_RXNE) && guard++ < 100000U) { }
+        int left = ((ext->SR & SPI_SR_CHSIDE) == 0);
+        uint16_t v = (uint16_t)(ext->DR & 0xFFFFU);
+        n += snprintf(buf + n, sizeof(buf) - n, "%c%04X ",
+                      left ? 'L' : 'R', v);
+        if (n > 90 || i == 63) {
+            chat_send_raw((const uint8_t *)buf, (uint32_t)n);
+            n = 0;
+        }
+    }
 }
 
 #else  /* ENABLE_I2S_MIC == 0 */
@@ -462,5 +467,7 @@ void MIC_MeasureFreq(void) { }
 void MIC_SetDiv(uint32_t div, uint32_t odd) { (void)div; (void)odd; }
 void MIC_PollCapture(void) { }
 void MIC_SetHalf(int h) { (void)h; }
+void MIC_SetGainShift(int g) { (void)g; }
+void MIC_DumpStream(void) { }
 
 #endif /* ENABLE_I2S_MIC */

@@ -204,6 +204,14 @@ static void handle_cmd(const char *cmd)
         MIC_SetDiv((uint32_t)div, (uint32_t)odd);
         return;
     }
+    if (strcmp(cmd, "micdump") == 0) {
+        MIC_DumpStream();
+        return;
+    }
+    if (strncmp(cmd, "micgain", 7) == 0) {
+        MIC_SetGainShift(atoi(cmd + 7));
+        return;
+    }
     if (strncmp(cmd, "michalf", 7) == 0) {
         MIC_SetHalf(atoi(cmd + 7));
         return;
