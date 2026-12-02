@@ -533,17 +533,23 @@ void ui_show_asr(void)
     lv_obj_align(title, LV_ALIGN_TOP_LEFT, 8, 4);
 
     lv_obj_t *ta = lv_textarea_create(scr);
-    lv_obj_set_pos(ta, 4, 28);
-    lv_obj_set_size(ta, DISPLAY_WIDTH - 8, DISPLAY_HEIGHT - 32);
     lv_textarea_set_text(ta, "");
-    lv_obj_set_style_text_font(ta, &menu_font_small, 0);    /* 14 px, кириллица */
+    /* Снимаем стили темы целиком: иначе окно оставалось серым, а текст —
+     * мелким. Дальше всё своё, в палитре экрана «Аудио». Позицию и размер
+     * задаём ПОСЛЕ снятия стилей. */
+    lv_obj_remove_style_all(ta);
+    lv_obj_set_pos(ta, 4, 34);
+    lv_obj_set_size(ta, DISPLAY_WIDTH - 8, DISPLAY_HEIGHT - 38);
+    lv_obj_set_style_text_font(ta, &menu_font, 0);           /* 18 px, кириллица */
     lv_obj_set_style_bg_color(ta, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(ta, lv_color_make(120, 255, 160), 0);
+    lv_obj_set_style_text_color(ta, lv_color_make(0, 255, 102), 0);
     lv_obj_set_style_border_color(ta, lv_color_make(24, 60, 28), 0);
     lv_obj_set_style_border_width(ta, 1, 0);
     lv_obj_set_style_radius(ta, 4, 0);
     lv_obj_set_style_pad_all(ta, 6, 0);
+    lv_obj_set_style_bg_color(ta, lv_color_make(0, 40, 12), LV_PART_CURSOR);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, LV_PART_CURSOR);
 
     chat_set_sink(ta);                       /* текст с ПК идёт сюда */
 
