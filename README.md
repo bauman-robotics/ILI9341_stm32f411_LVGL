@@ -359,7 +359,6 @@ npx lv_font_conv@1.5.2 --no-compress --bpp 4 --size 18 \
 | [CHANGELOG.md](CHANGELOG.md) | история изменений по датам |
 | [info/41_optimization_log.md](info/41_optimization_log.md) | журнал оптимизаций: что приняли, что отклонили и почему |
 | [info/42_peer_uart.md](info/42_peer_uart.md) | линк со вторым МК по USART2: флаги, протокол, ресурсы |
-| [info/43_audio_handoff.md](info/43_audio_handoff.md) | микрофон: что измерено, что работает, следующий шаг |
 
 Сценарий показа с компьютера — `demo/demo_play.py` в корне проекта
 (проигрывает те же сцены по UART, подписи можно править на лету).
