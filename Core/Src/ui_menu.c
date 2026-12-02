@@ -131,6 +131,7 @@ static void menu_item_cb(lv_event_t *e)
         case 3: ui_show_calib_menu(); break;
         case 4: ui_show_bigtext();     break;
         case 5: ui_show_audio();       break;   /* демо убрано из меню */
+        case 7: ui_show_asr();         break;   /* текст от ассистента */
 #if ENABLE_IMAGE_MODE && !HOST_SCREEN_COMBINED
         case 6: ui_show_image();       break;
 #endif
@@ -150,11 +151,12 @@ static void menu_fonts_init(void)
     menu_font_ready = 1;
 }
 
-static lv_obj_t *menu_add_item(lv_obj_t *parent, const char *text, intptr_t id, int32_t y)
+static lv_obj_t *menu_add_item_at(lv_obj_t *parent, const char *text, intptr_t id,
+                                  int32_t x, int32_t y, int32_t w)
 {
     lv_obj_t *btn = lv_button_create(parent);
-    lv_obj_set_size(btn, 260, 28);
-    lv_obj_set_pos(btn, 30, y);
+    lv_obj_set_size(btn, w, 28);
+    lv_obj_set_pos(btn, x, y);
     lv_obj_set_style_bg_color(btn, UI_CARD, 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(btn, 10, 0);
@@ -170,6 +172,11 @@ static lv_obj_t *menu_add_item(lv_obj_t *parent, const char *text, intptr_t id, 
     lv_obj_set_style_text_color(lbl, UI_TEXT, 0);
     lv_obj_center(lbl);
     return btn;
+}
+
+static lv_obj_t *menu_add_item(lv_obj_t *parent, const char *text, intptr_t id, int32_t y)
+{
+    return menu_add_item_at(parent, text, id, 30, y, 260);
 }
 
 void ui_show_menu(void)
@@ -189,19 +196,23 @@ void ui_show_menu(void)
     lv_obj_set_style_text_color(title, UI_TEXT, 0);
     lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 8);
 
-    menu_add_item(scr, "Часы",           0, 30);
-    menu_add_item(scr, "Куб (3D)",       1, 62);
-    menu_add_item(scr, "Клавиатура",     2, 94);
-    menu_add_item(scr, "Калибровка тача", 3, 126);
+    /* Часы и Куб — в одну строку двумя кнопками: в меню стало на пункт
+     * больше (Аудио), а по вертикали места впритык. */
+    menu_add_item_at(scr, "Часы",     0, 30,  30, 126);
+    menu_add_item_at(scr, "Куб (3D)", 1, 164, 30, 126);
+    menu_add_item(scr, "Клавиатура",     2, 62);
+    menu_add_item(scr, "Калибровка тача", 3, 94);
 #if HOST_SCREEN_COMBINED
     /* текст и картинка — один режим: что пришлёт хост, то и на экране */
-    menu_add_item(scr, "Экран хоста",    4, 158);
+    menu_add_item(scr, "Экран хоста",    4, 126);
 #else
-    menu_add_item(scr, "Большой текст",  4, 158);
+    menu_add_item(scr, "Большой текст",  4, 126);
 #endif
-    menu_add_item(scr, "Аудио",          5, 190);
+    /* «Аудио» и «Ассистент» — рядом: визуализация и распознанный текст. */
+    menu_add_item_at(scr, "Аудио",     5, 30,  158, 126);
+    menu_add_item_at(scr, "Ассистент", 7, 164, 158, 126);
 #if ENABLE_IMAGE_MODE && !HOST_SCREEN_COMBINED
-    menu_add_item(scr, "Картинка",       6, 222);
+    menu_add_item(scr, "Картинка",       6, 190);
 #endif
 }
 
