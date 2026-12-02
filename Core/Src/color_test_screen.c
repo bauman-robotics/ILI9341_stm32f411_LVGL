@@ -9,6 +9,7 @@
  */
 
 #include "color_test_screen.h"
+#include "uart_chat.h"
 #include "lvgl.h"
 #include "config.h"
 #include "usart.h"
@@ -51,5 +52,5 @@ void color_test_report(void)
         "ожидается: 1 красный | 2 зелёный | 3 синий | 4 белый |\r\n"
         "           5 жёлтый | 6 пурпурный | 7 голубой | 8 серый\r\n"
         "схема: MADCTL=0x28, байты меняются в flush (lv_draw_sw_rgb565_swap)\r\n";
-    HAL_UART_Transmit(&huart1, (uint8_t *)msg, sizeof(msg) - 1, 100);
+    chat_send_raw((const uint8_t *)msg, (uint32_t)sizeof(msg) - 1);
 }

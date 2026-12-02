@@ -61,4 +61,7 @@ void MIC_DumpStream(void);
 /* Выгрузка отсчётов на ПК hex-строками (ms — длительность, до 3000). */
 void MIC_RecordHex(uint32_t ms);
 
+/* Кусок отсчётов hex-строками, до 128 штук. */
+void MIC_RawChunk(uint32_t count);
+
 #endif /* MIC_I2S_H */

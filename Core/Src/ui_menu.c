@@ -77,7 +77,7 @@ static void ui_log(const char *name)
     char b[64];
     int n = snprintf(b, sizeof(b), "[UI] t=%lu -> %s\r\n",
                      (unsigned long)HAL_GetTick(), name);
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 }
 
 /* --------------------------------------------------------------------------

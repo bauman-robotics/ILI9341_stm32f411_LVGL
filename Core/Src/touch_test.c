@@ -15,6 +15,7 @@
 #include "config.h"
 #include "usart.h"
 #include "main.h"
+#include "uart_chat.h"
 #include "lvgl.h"
 #include "ui_menu.h"
 
@@ -35,7 +36,7 @@ static uint8_t   hits;
 
 static void tt_uart(const char *s)
 {
-    HAL_UART_Transmit(&huart1, (uint8_t *)s, (uint16_t)strlen(s), 50);
+    chat_send_raw((const uint8_t *)s, (uint32_t)(uint16_t)strlen(s));
 }
 
 static void tt_timer_cb(lv_timer_t *t);

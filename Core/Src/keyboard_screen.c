@@ -117,7 +117,7 @@ static void apply_mode(int log)
     int n = snprintf(b, sizeof(b), "[KB] t=%lu lang=%s shift=%s\r\n",
                      (unsigned long)HAL_GetTick(), lang_ru ? "RU" : "EN",
                      shift_pending ? "on" : "off");
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 }
 
 /* Клавиши, которые не должны «съедать» взведённый регистр. */
@@ -157,7 +157,7 @@ static void ta_changed_cb(lv_event_t *e)
     char b[160];
     int n = snprintf(b, sizeof(b), "[KB] t=%lu \"%s\"\r\n",
                      (unsigned long)HAL_GetTick(), esc);
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 }
 
 /* --------------------------------------------------------------------------
@@ -232,7 +232,7 @@ static void log_text(const char *tag, const char *txt)
     char b[160];
     int n = snprintf(b, sizeof(b), "[KB] t=%lu %s \"%s\"\r\n",
                      (unsigned long)HAL_GetTick(), tag, esc);
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 }
 
 static void ta_event_cb(lv_event_t *e)

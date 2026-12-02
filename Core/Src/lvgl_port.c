@@ -7,6 +7,7 @@
 #include "ili9341.h"
 #include "config.h"
 #include "main.h"
+#include "uart_chat.h"
 #include "spi.h"  // For hspi1
 #include <stdio.h>  // For sprintf
 #include "config_clock.h"  // Clock configuration
@@ -110,7 +111,7 @@ void lvgl_perf_tick(void)
                          (unsigned long)last_print_us);
         if (n > 0) {
             uint32_t t0 = p_us_now();
-            HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+            chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
             last_print_us = p_us_now() - t0;
         }
     }

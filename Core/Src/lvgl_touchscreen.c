@@ -4,6 +4,7 @@
  */
 
 #include "lvgl.h"
+#include "uart_chat.h"
 #include "touchscreen.h"
 #include "ui_menu.h"   /* ui_touch_vis_show */
 #include "config.h"
@@ -86,7 +87,7 @@ void lvgl_touchscreen_read(lv_indev_t *indev, lv_indev_data_t *data) {
         if (counter++ % 10 == 0) {  // Log every 10th event to avoid spam
             char buf[64];
             sprintf(buf, "[LVGL_TS] X=%ld Y=%ld (corrected from %ld,%ld)\r\n", data->point.x, data->point.y, x, y);
-            HAL_UART_Transmit(&huart1, (uint8_t*)buf, strlen(buf), 10);
+            chat_send_raw((const uint8_t *)buf, (uint32_t)strlen(buf));
         }
     } else {
         // Касания нет

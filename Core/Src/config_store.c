@@ -13,6 +13,7 @@
 
 #include "config_store.h"
 #include "main.h"
+#include "uart_chat.h"
 #include "usart.h"     /* отладочные сообщения о записи */
 
 #include <stdio.h>
@@ -60,7 +61,7 @@ int cfg_cal_present(void)
                          "[FLASH] read magic=0x%lX ver=%u size=%u crc=0x%lX calc=0x%lX\r\n",
                          (unsigned long)r->magic, r->version, r->size,
                          (unsigned long)r->crc, (unsigned long)record_crc(r));
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
     }
     if (r->magic != CFG_MAGIC) return 0;
     if (r->version != CFG_VERSION) return 0;
@@ -85,7 +86,7 @@ static void flash_log(const char *what, int ok, uint32_t code)
     int n = snprintf(b, sizeof(b), "[FLASH] %s %s code=0x%lX err=0x%lX\r\n",
                      what, ok ? "ok" : "FAIL", (unsigned long)code,
                      (unsigned long)HAL_FLASH_GetError());
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 }
 
 static int cfg_erase_sector(void)

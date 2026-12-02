@@ -4,6 +4,7 @@
  */
 
 #include "lvgl.h"
+#include "uart_chat.h"
 #include "config.h"
 #include <stdio.h>
 #include <string.h>
@@ -27,19 +28,19 @@ static void btn_event_handler(lv_event_t *e) {
             lv_label_set_text(label1, "Btn1 PRESSED");
             lv_obj_set_style_bg_color(btn1, lv_color_make(255, 255, 0), 0); // Yellow
             sprintf(uart_buf, "[TEST_SCREEN] Button 1 PRESSED\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         } else if (btn == btn2) {
             lv_textarea_add_text(textarea, "[PRESSED-BTN2] ");
             lv_label_set_text(label2, "Btn2 PRESSED");
             lv_obj_set_style_bg_color(btn2, lv_color_make(255, 255, 0), 0); // Yellow
             sprintf(uart_buf, "[TEST_SCREEN] Button 2 PRESSED\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         } else if (btn == btn3) {
             lv_textarea_add_text(textarea, "[PRESSED-BTN3] ");
             lv_label_set_text(label3, "Btn3 PRESSED");
             lv_obj_set_style_bg_color(btn3, lv_color_make(255, 255, 0), 0); // Yellow
             sprintf(uart_buf, "[TEST_SCREEN] Button 3 PRESSED\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         }
     } else if (code == LV_EVENT_CLICKED) {
         if (btn == btn1) {
@@ -47,19 +48,19 @@ static void btn_event_handler(lv_event_t *e) {
             lv_label_set_text(label1, "Btn1 CLICKED!");
             lv_obj_set_style_bg_color(btn1, lv_color_make(0, 255, 255), 0); // Cyan
             sprintf(uart_buf, "[TEST_SCREEN] Button 1 CLICKED!\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         } else if (btn == btn2) {
             lv_textarea_add_text(textarea, "[CLICKED-BTN2] ");
             lv_label_set_text(label2, "Btn2 CLICKED!");
             lv_obj_set_style_bg_color(btn2, lv_color_make(0, 255, 255), 0); // Cyan
             sprintf(uart_buf, "[TEST_SCREEN] Button 2 CLICKED!\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         } else if (btn == btn3) {
             lv_textarea_add_text(textarea, "[CLICKED-BTN3] ");
             lv_label_set_text(label3, "Btn3 CLICKED!");
             lv_obj_set_style_bg_color(btn3, lv_color_make(0, 255, 255), 0); // Cyan
             sprintf(uart_buf, "[TEST_SCREEN] Button 3 CLICKED!\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         }
     } else if (code == LV_EVENT_RELEASED) {
         if (btn == btn1) {
@@ -67,19 +68,19 @@ static void btn_event_handler(lv_event_t *e) {
             lv_label_set_text(label1, "Btn1");
             lv_obj_set_style_bg_color(btn1, lv_color_make(255, 0, 0), 0); // Back to red
             sprintf(uart_buf, "[TEST_SCREEN] Button 1 RELEASED\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         } else if (btn == btn2) {
             lv_textarea_add_text(textarea, "[RELEASED-BTN2] ");
             lv_label_set_text(label2, "Btn2");
             lv_obj_set_style_bg_color(btn2, lv_color_make(0, 255, 0), 0); // Back to green
             sprintf(uart_buf, "[TEST_SCREEN] Button 2 RELEASED\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         } else if (btn == btn3) {
             lv_textarea_add_text(textarea, "[RELEASED-BTN3] ");
             lv_label_set_text(label3, "Btn3");
             lv_obj_set_style_bg_color(btn3, lv_color_make(0, 0, 255), 0); // Back to blue
             sprintf(uart_buf, "[TEST_SCREEN] Button 3 RELEASED\r\n");
-            HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+            chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
         }
     }
 }

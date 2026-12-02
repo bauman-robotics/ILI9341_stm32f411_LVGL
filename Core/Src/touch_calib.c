@@ -13,6 +13,7 @@
  */
 
 #include "touch_calib.h"
+#include "uart_chat.h"
 #include "lvgl.h"
 #include "config.h"
 #include "touchscreen.h"
@@ -53,7 +54,7 @@ static uint8_t   exit_armed;
 
 static void uart_send(const char *s)
 {
-    HAL_UART_Transmit(&huart1, (uint8_t *)s, (uint16_t)strlen(s), 100);
+    chat_send_raw((const uint8_t *)s, (uint32_t)(uint16_t)strlen(s));
 }
 
 static void uart_printf(const char *fmt, ...)
@@ -63,7 +64,7 @@ static void uart_printf(const char *fmt, ...)
     va_start(ap, fmt);
     int n = vsnprintf(b, sizeof(b), fmt, ap);
     va_end(ap);
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 100);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 }
 
 /* ---- решение 3x3 ------------------------------------------------------- */

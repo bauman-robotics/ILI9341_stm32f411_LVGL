@@ -13,6 +13,7 @@
  */
 
 #include "anim_test_screen.h"
+#include "uart_chat.h"
 #include "lvgl.h"
 #include "config.h"
 #include "usart.h"
@@ -158,7 +159,7 @@ static void anim_timer_cb(lv_timer_t *t)
                          (unsigned long)(dt_min == 0xFFFFFFFFu ? 0 : dt_min),
                          (unsigned long)dt_max,
                          ANIM_PERIOD_MS);
-        if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 
         if (fps_label) lv_label_set_text_fmt(fps_label, "%lu FPS", (unsigned long)fps);
 

@@ -483,6 +483,30 @@ void MIC_RecordHex(uint32_t ms)
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
+
+/* Небольшой кусок отсчётов hex-строками (до 128). Крупная порция роняла
+ * плату — непонятно, в чём дело (похоже на переполнение в отправке CDC),
+ * поэтому хост забирает данные мелкими порциями. */
+void MIC_RawChunk(uint32_t count)
+{
+    if (!mic_ready) { chat_send("[MIC] не готов"); return; }
+    if (count == 0) count = 64;
+    if (count > 128) count = 128;
+
+    static int16_t buf[128];
+    uint16_t got = mic_poll_left(buf, (uint16_t)count);
+    if (got == 0) { chat_send("[MIC] DR пуст"); return; }
+
+    for (uint16_t i = 0; i < got; i++) {
+        char hx[8];
+        snprintf(hx, sizeof(hx), "D%04X", (uint16_t)buf[i]);
+        chat_send_raw((const uint8_t *)hx, 5);
+    }
+    char b[56];
+    int k = snprintf(b, sizeof(b), "\r\n[MIC] кусок %u\r\n", (unsigned)got);
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
 #else  /* ENABLE_I2S_MIC == 0 */
 
 void MIC_Init(void) { }
@@ -499,5 +523,6 @@ void MIC_SetHalf(int h) { (void)h; }
 void MIC_SetGainShift(int g) { (void)g; }
 void MIC_DumpStream(void) { }
 void MIC_RecordHex(uint32_t ms) { (void)ms; }
+void MIC_RawChunk(uint32_t count) { (void)count; }
 
 #endif /* ENABLE_I2S_MIC */

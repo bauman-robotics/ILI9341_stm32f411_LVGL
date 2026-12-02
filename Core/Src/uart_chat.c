@@ -114,7 +114,7 @@ static void handle_cmd(const char *cmd)
         int x = 0, y = 0;
         if (sscanf(args, "%d %d", &x, &y) != 2) {
             static const char bad[] = "[CMD] touch: нужно X Y\r\n";
-            HAL_UART_Transmit(&huart1, (uint8_t *)bad, sizeof(bad) - 1, 50);
+            chat_send_raw((const uint8_t *)bad, (uint32_t)sizeof(bad) - 1);
             return;
         }
         lvgl_touch_sim_press(x, y, is_down ? 0 : 120);
@@ -127,7 +127,7 @@ static void handle_cmd(const char *cmd)
     if (strcmp(cmd, "up") == 0) {
         lvgl_touch_sim_release();
         static const char ok[] = "[CMD] touch up\r\n";
-        HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
+        chat_send_raw((const uint8_t *)ok, (uint32_t)sizeof(ok) - 1);
         return;
     }
 
@@ -187,7 +187,7 @@ static void handle_cmd(const char *cmd)
         cfg_cal_erase();
         Touchscreen_CalUseDefault();
         static const char ok[] = "[CMD] calreset ok, снова заводская\r\n";
-        HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
+        chat_send_raw((const uint8_t *)ok, (uint32_t)sizeof(ok) - 1);
         return;
     }
     if (strcmp(cmd, "micrun") == 0) {
@@ -202,6 +202,10 @@ static void handle_cmd(const char *cmd)
         int div = 75, odd = 0;
         sscanf(cmd + 6, "%d %d", &div, &odd);
         MIC_SetDiv((uint32_t)div, (uint32_t)odd);
+        return;
+    }
+    if (strncmp(cmd, "micraw", 6) == 0) {
+        MIC_RawChunk((uint32_t)atoi(cmd + 6));
         return;
     }
     if (strncmp(cmd, "micrec", 6) == 0) {
@@ -334,7 +338,7 @@ static void handle_cmd(const char *cmd)
     else if (strcmp(cmd, "stopdemo") == 0) { name = "stopdemo"; ui_demo_stop(); ui_show_menu(); }
     else {
         static const char bad[] = "[CMD] unknown\r\n";
-        HAL_UART_Transmit(&huart1, (uint8_t *)bad, sizeof(bad) - 1, 50);
+        chat_send_raw((const uint8_t *)bad, (uint32_t)sizeof(bad) - 1);
         return;
     }
     char b[48];
@@ -350,10 +354,20 @@ void chat_handle_cmd(const char *cmd)
 void chat_send_raw(const uint8_t *data, uint32_t len)
 {
 #if ENABLE_USB_CDC
-    if (cdc_is_ready()) { cdc_send((const char *)data, len); return; }
+    if (cdc_is_ready()) {
+        /* CDC принимает одну посылку за раз: повторяем, пока не уйдёт,
+         * но с ограничением, чтобы не залипнуть навсегда. */
+        for (uint32_t i = 0; i < 4000U; i++) {
+            if (cdc_send((const char *)data, len)) return;
+        }
+        return;
+    }
 #endif
 #if ENABLE_UART_TX
-    chat_send_raw((const uint8_t *)data, (uint32_t)len);
+    /* Раньше здесь стоял рекурсивный вызов chat_send_raw — бесконечная
+     * рекурсия и переполнение стека, если CDC ещё не готов
+     * (проявлялось как внезапные сбросы платы при потоке данных). */
+    HAL_UART_Transmit(&huart1, data, (uint16_t)len, 100);
 #else
     (void)data; (void)len;
 #endif

@@ -159,7 +159,7 @@ static void demo_log(const char *what)
     char b[72];
     int n = snprintf(b, sizeof(b), "[DEMO] t=%lu %s\r\n",
                      (unsigned long)HAL_GetTick(), what);
-    if (n > 0) HAL_UART_Transmit(&huart1, (uint8_t *)b, (uint16_t)n, 50);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)(uint16_t)n);
 }
 
 int ui_demo_busy(void)

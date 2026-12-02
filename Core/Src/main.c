@@ -171,7 +171,7 @@ sprintf(uart_buf_1, "Hello_UART\r\nUI: menu (modes: clock/cube/keyboard/calib)\r
 #else
 sprintf(uart_buf_1, "Hello_UART\r\nActive Screen: %s (ID: %d)\r\n", CURRENT_SCREEN_NAME, CURRENT_SCREEN_ID);
 #endif
-HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
+chat_send_raw((const uint8_t *)uart_buf_1, (uint32_t)strlen(uart_buf_1));
 
   /* USER CODE END 2 */
 
@@ -237,7 +237,7 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
         char uart_buf[128];
         sprintf(uart_buf, "RAW: t=%lu X=%u, Y=%u | CAL: X=%ld, Y=%ld | PRESS=%u\r\n",
                 (unsigned long)HAL_GetTick(), x_raw, y_raw, x, y, pressure);
-        HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf, strlen(uart_buf), 10);
+        chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
       }
     } else {
       // Turn LED OFF when T_IRQ is HIGH (no touch)

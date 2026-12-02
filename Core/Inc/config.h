@@ -124,7 +124,10 @@
 #define HOST_SCREEN_COMBINED 1
 #endif
 #define ENABLE_UART_RX     (APP_IFACE == APP_IFACE_UART)
-#define ENABLE_UART_TX     (APP_IFACE != APP_IFACE_NONE)
+/* UART только в режиме UART: в CDC-режиме он не нужен (переходник отключён),
+ * а раньше оставался запасным каналом — именно в нём жила бесконечная
+ * рекурсия в chat_send_raw, которая сбрасывала плату, пока не открыт CDC. */
+#define ENABLE_UART_TX     (APP_IFACE == APP_IFACE_UART)
 
 /* 1 — печатать раз в 5 с счётчики приёма UART ([UART] rx=/err=).
  * Полезно при отладке проводки, в обычной работе засоряет лог. */
