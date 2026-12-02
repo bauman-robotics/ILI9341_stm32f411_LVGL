@@ -489,12 +489,20 @@ void MIC_PollCapture(void)
  * CK/WS у мастера идут только во время обмена, поэтому держим обмен
  * циклическим DMA: такт не останавливается, CPU свободен. */
 static volatile int mic_run;
+static int mic_dma_running;   /* приём по DMA реально запущен */
 
 void MIC_ClockOnly(int on)
 {
     if (!mic_ready) { chat_send("[MIC] не готов"); return; }
     if (on) {
 #if MIC_USE_SD_PB5
+        /* Идемпотентность: повторный micrun НЕ перезапускает DMA. Иначе любой
+         * опрос уровня из GUI (CMD:micrun каждые 400 мс) рвёт поток и даёт
+         * в записи одиночные «иглы» — проверено: 25 игл за 4 с. */
+        if (mic_dma_running) {
+            chat_send("[MIC] приём уже идёт (перезапуск не нужен)");
+            return;
+        }
         /* Повторный запуск без «стоп» раньше возвращал HAL_BUSY, и уровень
          * молча показывал нули. Теперь всегда сначала останавливаем. */
         HAL_I2S_DMAStop(&hi2s3);
@@ -528,6 +536,7 @@ void MIC_ClockOnly(int on)
          * отсчёты превращались в нули через сдвиг больше 31). */
         if (HAL_I2S_Receive_DMA(&hi2s3, (uint16_t *)mic_dma,
                                 (uint16_t)(MIC_DMA_WORDS / 2U)) == HAL_OK) {
+            mic_dma_running = 1;
             chat_send("[MIC] приём по DMA идёт: BCLK≈1.07 МГц, WS≈16.7 кГц. "
                       "Стоп: CMD:micstop");
         } else {
@@ -546,6 +555,7 @@ void MIC_ClockOnly(int on)
     } else {
         HAL_I2S_DMAStop(&hi2s3);
         __HAL_I2SEXT_DISABLE(&hi2s3);
+        mic_dma_running = 0;
         mic_stream_on = 0;
         mic_half_ready = 0;
         chat_send("[MIC] такт выключен");
