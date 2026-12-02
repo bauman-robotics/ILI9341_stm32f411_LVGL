@@ -219,6 +219,12 @@ static void handle_cmd(const char *cmd)
         MIC_SetStream((*arg && *arg != '0') ? 1 : 0);
         return;
     }
+    if (strncmp(cmd, "miccomb", 7) == 0) {
+        const char *arg = cmd + 7;
+        while (*arg == ' ') arg++;
+        MIC_SetComb((*arg && *arg != '0') ? 1 : 0);
+        return;
+    }
     if (strcmp(cmd, "micseq") == 0) {
         MIC_ReportSeq();
         return;

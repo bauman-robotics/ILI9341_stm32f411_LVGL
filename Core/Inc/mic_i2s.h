@@ -72,6 +72,10 @@ void MIC_SetRawAll(int on);
 void MIC_SetStream(int on);
 int  MIC_StreamActive(void);
 
+/* Подавление сетевой наводки гребёнкой (CMD:miccomb 0|1). */
+void MIC_SetComb(int on);
+int  MIC_CombActive(void);
+
 /* Счётчики прерываний HT/TC, номер готовой половины, фаза кадра и признак
  * переполнения DMA-буфера (проверка шага «колбэки только ставят флаг»). */
 void MIC_ReportSeq(void);

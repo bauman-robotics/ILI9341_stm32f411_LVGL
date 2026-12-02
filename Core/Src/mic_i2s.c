@@ -322,6 +322,34 @@ static uint8_t mic_detect_phase(const uint32_t *buf, uint16_t words)
 static int32_t mic_dc_in, mic_dc_out;
 #define MIC_DC_R 32604        /* 0.995 × 32768 */
 
+/* ---------- Подавление сетевой наводки гребёнкой ----------
+ * Измерено: в помещении гул с сеткой РОВНО 100/200/300/400/500 Гц
+ * (амплитуды 842/501/337/299/343 в старших 16 битах, то есть до -32 dBFS) —
+ * он в 20-25 раз больше полезного тона и съедает динамический диапазон.
+ * Гребёнка y[n] = x[n] - x[n-D] при D = fs/f_гула даёт нули на всех кратных
+ * частотах. Проверено на записи: 100 Гц 311.8 -> 6.7 (-33 дБ), отношение
+ * тон/фон 10.9x -> 19.2x, антирезонансы дают +6 дБ полезному сигналу. */
+#define MIC_COMB_MAX_D 384U   /* хватает и на 50 Гц (D=334) */
+static int16_t  mic_comb_buf[MIC_COMB_MAX_D];
+static uint16_t mic_comb_d;            /* задержка в отсчётах */
+static uint16_t mic_comb_pos;
+static int      mic_comb_on = (MIC_HUM_HZ > 0) && (MIC_COMB_DEFAULT);
+/* Контрольные слова пишет только micrun: до первого запуска они нулевые,
+ * и сравнивать их нельзя — иначе micseq врёт «переполнение ДА». */
+static int      mic_guard_armed;
+
+static int16_t mic_comb(int16_t x)
+{
+    if (!mic_comb_on || mic_comb_d == 0) return x;
+    int16_t old = mic_comb_buf[mic_comb_pos];
+    mic_comb_buf[mic_comb_pos] = x;
+    if (++mic_comb_pos >= mic_comb_d) mic_comb_pos = 0;
+    int32_t y = (int32_t)x - (int32_t)old;
+    if (y > 32767) y = 32767;
+    else if (y < -32768) y = -32768;
+    return (int16_t)y;
+}
+
 static int16_t mic_dc_block(int16_t x)
 {
     int32_t y = (int32_t)x - mic_dc_in + ((mic_dc_out * MIC_DC_R) >> 15);
@@ -345,6 +373,7 @@ static uint16_t mic_extract(const uint32_t *buf, uint16_t words, int16_t *out, u
      * и поток «худел» на 1.5 %. */
     for (uint16_t i = mic_phase; i < words && got < n; i += 4) {
         int16_t v = mic_dc_block((int16_t)(buf[i] & 0xFFFFU));
+        v = mic_comb(v);
         out[got++] = mic_apply_gain(v);
     }
     return got;
@@ -457,6 +486,11 @@ void MIC_ClockOnly(int on)
         mic_phase = 0;
         mic_dc_in = 0;
         mic_dc_out = 0;
+        /* задержка гребёнки: fs / частота гула (fs = 16 740 Гц измерена) */
+        mic_comb_d = (MIC_HUM_HZ > 0) ? (uint16_t)(16740U / MIC_HUM_HZ) : 0U;
+        if (mic_comb_d > MIC_COMB_MAX_D) mic_comb_d = MIC_COMB_MAX_D;
+        memset(mic_comb_buf, 0, sizeof(mic_comb_buf));
+        mic_comb_pos = 0;
         mic_half_ready = 0;
         mic_last_half = 0;
         mic_overrun_cnt = 0;
@@ -466,6 +500,7 @@ void MIC_ClockOnly(int on)
         MIC_GUARD(1) = 0xA5A50001U;
         MIC_GUARD(2) = 0xA5A50002U;
         MIC_GUARD(3) = 0xA5A50003U;
+        mic_guard_armed = 1;
 
         /* ВАЖНО: HAL_I2S_Receive_DMA для форматов 24/32 бита умножает Size на 2
          * (stm32f4xx_hal_i2s.c: RxXferSize = Size << 1). При 32-битном слоте
@@ -527,6 +562,23 @@ void MIC_SetStream(int on)
 }
 
 int MIC_StreamActive(void) { return mic_stream_on; }
+
+/* Переключатель гребёнки на ходу: нужно, чтобы измерить её эффект
+ * на одной и той же прошивке. */
+void MIC_SetComb(int on)
+{
+    mic_comb_on = on ? 1 : 0;
+    if (!mic_comb_on) {
+        memset(mic_comb_buf, 0, sizeof(mic_comb_buf));
+        mic_comb_pos = 0;
+    }
+    char b[96];
+    int k = snprintf(b, sizeof(b), "[MIC] гребёнка %lu Гц: %s\r\n",
+                     (unsigned long)MIC_HUM_HZ, mic_comb_on ? "включена" : "выключена");
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
+int MIC_CombActive(void) { return mic_comb_on; }
 
 void MIC_RunStep(void)
 {
@@ -644,17 +696,19 @@ void HAL_I2S_RxCpltCallback(I2S_HandleTypeDef *hi2s)
 void MIC_ReportSeq(void)
 {
     if (!mic_ready) { chat_send("[MIC] не готов"); return; }
-    int ovf = (MIC_GUARD(0) != 0xA5A50000U || MIC_GUARD(1) != 0xA5A50001U ||
+    int ovf = mic_guard_armed &&
+              (MIC_GUARD(0) != 0xA5A50000U || MIC_GUARD(1) != 0xA5A50001U ||
                MIC_GUARD(2) != 0xA5A50002U || MIC_GUARD(3) != 0xA5A50003U);
     char b[320];
     int k = snprintf(b, sizeof(b),
         "[MIC] seq: HT=%lu TC=%lu | half=%u last=%u | фаза=%u | усиление=%d | "
-        "отправлено=%lu пропущено=%lu | переполнение буфера=%s\r\n",
+        "отправлено=%lu пропущено=%lu | гребёнка=%s | переполнение буфера=%s\r\n",
         (unsigned long)mic_ht_cnt, (unsigned long)mic_tc_cnt,
         (unsigned)mic_half_ready, (unsigned)mic_last_half,
         (unsigned)mic_phase, mic_gain_shift,
         (unsigned long)mic_frames_sent, (unsigned long)mic_drop_cnt,
-        ovf ? "ДА" : "нет");
+        mic_comb_on ? "вкл" : "выкл",
+        !mic_guard_armed ? "не проверялось" : (ovf ? "ДА" : "нет"));
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
@@ -863,6 +917,23 @@ void MIC_SetStream(int on)
 
 int MIC_StreamActive(void) { return mic_stream_on; }
 
+/* Переключатель гребёнки на ходу: нужно, чтобы измерить её эффект
+ * на одной и той же прошивке. */
+void MIC_SetComb(int on)
+{
+    mic_comb_on = on ? 1 : 0;
+    if (!mic_comb_on) {
+        memset(mic_comb_buf, 0, sizeof(mic_comb_buf));
+        mic_comb_pos = 0;
+    }
+    char b[96];
+    int k = snprintf(b, sizeof(b), "[MIC] гребёнка %lu Гц: %s\r\n",
+                     (unsigned long)MIC_HUM_HZ, mic_comb_on ? "включена" : "выключена");
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
+int MIC_CombActive(void) { return mic_comb_on; }
+
 void MIC_RunStep(void)
 {
     if (!mic_run || !mic_ready || !mic_stream_on) { mic_half_ready = 0; return; }
@@ -913,6 +984,8 @@ void MIC_SetRawAll(int on) { (void)on; }
 void MIC_DumpDma(uint32_t count) { (void)count; }
 void MIC_ReportSeq(void) { }
 void MIC_SetStream(int on) { (void)on; }
+void MIC_SetComb(int on) { (void)on; }
+int  MIC_CombActive(void) { return 0; }
 int  MIC_StreamActive(void) { return 0; }
 
 #endif /* ENABLE_I2S_MIC */
