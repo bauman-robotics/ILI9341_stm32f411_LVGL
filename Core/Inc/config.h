@@ -134,6 +134,15 @@
 #define MIC_COMB_DEFAULT  0
 #endif
 
+/* Вариант визуализации на экране «Аудио» (CMD:audio):
+ *   0 — осциллограф (форма сигнала)        3 — осциллограф + спектр
+ *   1 — спектр столбиками                   (на ходу: CMD:audioviz 0..3)
+ *   2 — спектр зеркальный
+ * В духе Winamp: Oscilloscope / Spectrum Analyzer. */
+#ifndef AUDIO_VIZ_MODE
+#define AUDIO_VIZ_MODE     0
+#endif
+
 #ifndef ENABLE_I2S_MIC
 #define ENABLE_I2S_MIC     1
 #endif

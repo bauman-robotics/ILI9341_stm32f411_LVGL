@@ -287,6 +287,15 @@ static void handle_cmd(const char *cmd)
         chat_send("[CMD] аудио");
         return;
     }
+    if (strncmp(cmd, "audioviz", 8) == 0) {
+        int m = atoi(cmd + 8);
+        ui_audio_set_mode(m);
+        char b[64];
+        int n = snprintf(b, sizeof(b), "[CMD] аудио: вариант %d\r\n",
+                         ui_audio_get_mode());
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+        return;
+    }
     if (strcmp(cmd, "peer") == 0) {
         peer_stats_t st;
         PEER_GetStats(&st);

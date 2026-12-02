@@ -15,6 +15,11 @@ extern "C" {
 
 void ui_show_audio(void);
 
+/* Вариант визуализации: 0 — осциллограф, 1 — спектр, 2 — спектр зеркальный,
+ * 3 — осциллограф + спектр. По умолчанию берётся AUDIO_VIZ_MODE из config.h. */
+void ui_audio_set_mode(int mode);
+int  ui_audio_get_mode(void);
+
 #ifdef __cplusplus
 }
 #endif
