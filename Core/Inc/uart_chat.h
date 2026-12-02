@@ -41,6 +41,10 @@ void chat_feed(const uint8_t *data, uint32_t len);
 /* Отправить строку хосту в виде "MSG: <text>\r\n". */
 void chat_send(const char *text);
 
+/* Неблокирующая отправка: 1 — ушло, 0 — занято/нет хоста. Не ждём внутри,
+ * это нужно потоку звука: залипать в главном цикле нельзя (пропадут половины). */
+int chat_send_nb(const uint8_t *data, uint32_t len);
+
 #ifdef __cplusplus
 }
 #endif

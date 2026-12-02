@@ -213,6 +213,16 @@ static void handle_cmd(const char *cmd)
         MIC_SetDiv((uint32_t)div, (uint32_t)odd);
         return;
     }
+    if (strncmp(cmd, "micstream", 9) == 0) {
+        const char *arg = cmd + 9;
+        while (*arg == ' ') arg++;
+        MIC_SetStream((*arg && *arg != '0') ? 1 : 0);
+        return;
+    }
+    if (strcmp(cmd, "micseq") == 0) {
+        MIC_ReportSeq();
+        return;
+    }
     if (strncmp(cmd, "micdma", 6) == 0) {
         MIC_DumpDma((uint32_t)atoi(cmd + 6));
         return;
@@ -508,6 +518,17 @@ void chat_show_text(const char *text)
     if (sink_ta == NULL || text == NULL) return;
     lv_textarea_add_text(sink_ta, text);
     lv_textarea_set_cursor_pos(sink_ta, LV_TEXTAREA_CURSOR_LAST);
+}
+
+int chat_send_nb(const uint8_t *data, uint32_t len)
+{
+#if ENABLE_USB_CDC
+    if (!cdc_is_ready()) return 0;
+    return cdc_send((const char *)data, len);
+#else
+    (void)data; (void)len;
+    return 0;
+#endif
 }
 
 void chat_send(const char *text)

@@ -1,6 +1,7 @@
 /**
  * @file mic_i2s.c
- * @brief Приём с I2S-микрофона через I2S3ext.
+ * @brief Приём с I2S-микрофона INMP441: основной блок I2S3 (PB3=BCLK,
+ *        PA15=WS, PB5=SD) + циклический DMA, уровень и поток на ПК.
  */
 
 #include "mic_i2s.h"
@@ -26,8 +27,38 @@ static int mic_gain_shift = 0;   /* цифровое усиление: 0..6 (x1.
 static uint16_t last_hi;   /* старшая половина текущего слота */   /* 0 — старшая половина 32-битного слота, 1 — младшая */
 static uint16_t mic_rx[512];     /* для блокирующего HAL-обмена            */
 static uint32_t mic_rx32[256];
-static uint32_t mic_dma[256];     /* циклический DMA: по слову на слот (32 бита) */   /* сэмплы I2S, по 32 бита (24 данных + нули) */
+/* Циклический приёмный буфер. Одно слово DMA = одна 16-битная половина
+ * слота I2S (HAL настроен на 16-битный регистр данных, старшая половина
+ * слова нулевая). Кадр = 4 слова: [L_msb][L_lsb][R_msb=0][R_lsb=0].
+ * 512 слов = 128 кадров ≈ 7.6 мс при WS 16.74 кГц. */
+#define MIC_DMA_WORDS 512U
+/* Контрольные слова — часть того же массива, сразу за рабочим буфером:
+ * отдельной переменной доверять нельзя, линковщик вправе положить её перед
+ * буфером (так и было), и переполнение осталось бы незамеченным.
+ * Приёмный DMA один раз уже выходил за границу и тихо затирал переменные
+ * (см. MIC_ClockOnly) — теперь это видно в CMD:micseq. */
+#define MIC_GUARD_WORDS 4U
+static uint32_t mic_dma[MIC_DMA_WORDS + MIC_GUARD_WORDS];
+#define MIC_GUARD(i) (mic_dma[MIC_DMA_WORDS + (i)])
+static uint8_t  mic_phase;        /* фаза кадра в буфере: 0..3 слова */
 static int mic_ready;
+
+/* Готовность половин буфера ставится ТОЛЬКО флагом из прерывания:
+ * копирование буфера в ISR уже роняло плату (8 МБ/с в прерывании). */
+static volatile uint8_t  mic_half_ready;  /* 0 — нет, 1 — первая, 2 — вторая */
+static volatile uint32_t mic_ht_cnt;      /* прерываний Half Transfer */
+static volatile uint32_t mic_tc_cnt;      /* прерываний Transfer Complete */
+static uint8_t  mic_last_half;            /* какую половину забрали прошлый раз */
+static uint32_t mic_overrun_cnt;          /* половины, перезаписанные до отправки */
+static uint32_t mic_frames_sent;          /* сколько половин ушло на ПК */
+static uint32_t mic_drop_cnt;             /* половины, не ушедшие (CDC занят) */
+static int mic_stream_on;                 /* отдавать ли поток на хост */
+
+/* Извлечение отсчётов фиксированным шагом 4 слова (фаза определяется один раз
+ * и держится до перезапуска). Эвристика «первое ненулевое после нуля» давала
+ * сдвиг на полслова всякий раз, когда сам отсчёт оказывался равен нулю. */
+static uint8_t  mic_detect_phase(const uint32_t *buf, uint16_t words);
+static uint16_t mic_extract(const uint32_t *buf, uint16_t words, int16_t *out, uint16_t n);
 /* Чтение DR приёмника опросом (определение ниже). */
 static uint16_t mic_poll_fill(void);
 static int16_t  mic_apply_gain(int16_t v);
@@ -184,6 +215,9 @@ void MIC_Init(void)
 #endif
 
     mic_stage = 20;  /* внутри HAL_I2S_Init */
+    /* DMA-хэндлы нужны уже во время HAL_I2S_Init (и в HAL_I2S_DeInit). */
+    hi2s3.hdmatx = &hdma_i2s_tx;
+    hi2s3.hdmarx = &hdma_i2s_rx;
     HAL_StatusTypeDef st = HAL_I2S_Init(&hi2s3);
     mic_err = (uint32_t)st;
     mic_hwerr = hi2s3.ErrorCode;
@@ -191,6 +225,14 @@ void MIC_Init(void)
         chat_send("[MIC] I2S не инициализировался");
         return;
     }
+    /* HAL этой версии НЕ выставляет Parent у DMA-хэндлов, а колбэки
+     * I2S_DMARxHalfCplt/I2S_DMARxCplt достают из него указатель на hi2s.
+     * Без этого HAL_I2S_RxHalfCpltCallback получал NULL, наш обработчик
+     * сравнивал (NULL)->Instance со SPI3 и молча выходил: счётчики HT/TC
+     * стояли на нуле, хотя прерывания приходили (измерено: DMA1->LISR
+     * держал HTIF2|TCIF2, а NVIC ISPR — бит 13). */
+    hdma_i2s_rx.Parent = &hi2s3;
+    hdma_i2s_tx.Parent = &hi2s3;
     mic_stage = 3;   /* готов */
     /* I2SxCLK = PLLI2S VCO / R = 192 МГц / 5 = 38.4 МГц.
      * 16 кГц при 16-битном слоте (кадр 32 бита):
@@ -206,9 +248,6 @@ void MIC_Init(void)
      * INMP441 отдаёт данные в 32-битном слоте, поэтому по умолчанию ставим его. */
     SPI3->I2SPR = (hi2s3.Init.DataFormat == I2S_DATAFORMAT_16B) ? 15U : 7U;
     __HAL_I2S_ENABLE(&hi2s3);
-
-    hi2s3.hdmatx = &hdma_i2s_tx;
-    hi2s3.hdmarx = &hdma_i2s_rx;
 
     memset(mic_tx, 0, sizeof(mic_tx));
     mic_ready = 1;
@@ -249,36 +288,74 @@ static uint16_t mic_poll_fill(void)
 }
 
 
-/* Отобрать n сэмплов ТОЛЬКО левого канала (L/R микрофона на GND).
- * Опрос начинается в случайной фазе кадра, поэтому смотрим SR.CHSIDE:
- * 0 = левый слот, 1 = правый. Иначе половина выборки — нули правого канала. */
+/* ---------- извлечение отсчётов из циклического буфера ----------
+ * Структура проверена дампом CMD:micdma и логическим анализатором:
+ *   слово DMA = 16-битная половина слота (старшая половина слова нулевая);
+ *   кадр = 4 слова: [L_msb] [L_lsb] [R_msb=0] [R_lsb=0];
+ *   микрофон ведёт левый канал (L/R на GND), сигнал — в L_msb.
+ * Отсчёт = младшие 16 бит слова L_msb. */
+
+/* Фаза кадра: ищем p, при котором на p+4k лежат данные, а на p+2, p+3 — нули
+ * (правый канал). Возвращает лучшую фазу; при полной тишине — 0xFF (нет данных). */
+static uint8_t mic_detect_phase(const uint32_t *buf, uint16_t words)
+{
+    uint8_t best = 0xFF;
+    uint16_t best_score = 0;
+    for (uint8_t p = 0; p < 4; p++) {
+        uint16_t score = 0;
+        for (uint16_t i = p; (uint16_t)(i + 3) < words; i += 4) {
+            int16_t a = (int16_t)(buf[i] & 0xFFFFU);
+            int16_t b = (int16_t)(buf[i + 2] & 0xFFFFU);
+            int16_t c = (int16_t)(buf[i + 3] & 0xFFFFU);
+            if (b == 0 && c == 0) score += (a != 0) ? 2 : 1;
+        }
+        if (score > best_score) { best_score = score; best = p; }
+    }
+    return best;
+}
+
+/* ---------- ФВЧ (DC blocker) ----------
+ * У INMP441 в старших 16 битах виден дрейф смещения в единицы тысяч —
+ * он больше любого полезного сигнала и уводит в клиппинг при усилении.
+ * Однополюсный ФВЧ y[n] = x[n] - x[n-1] + R·y[n-1], R = 0.995:
+ * при fs 16.74 кГц это срез ≈ 13 Гц, полезный звук не трогает. */
+static int32_t mic_dc_in, mic_dc_out;
+#define MIC_DC_R 32604        /* 0.995 × 32768 */
+
+static int16_t mic_dc_block(int16_t x)
+{
+    int32_t y = (int32_t)x - mic_dc_in + ((mic_dc_out * MIC_DC_R) >> 15);
+    mic_dc_in = (int32_t)x;
+    mic_dc_out = y;
+    if (y > 32767) { y = 32767; mic_dc_out = y; }
+    if (y < -32768) { y = -32768; mic_dc_out = y; }
+    return (int16_t)y;
+}
+
+/* Берём по одному отсчёту на кадр с шагом 4 слова, начиная с фазы mic_phase.
+ * Фаза уточняется на каждом вызове: 4×128 сравнений — дешево. */
+static uint16_t mic_extract(const uint32_t *buf, uint16_t words, int16_t *out, uint16_t n)
+{
+    uint8_t p = mic_detect_phase(buf, words);
+    if (p != 0xFF) mic_phase = p;
+
+    uint16_t got = 0;
+    /* Нужно только слово данных (i), поэтому граница — words, а не words-3:
+     * иначе при фазе 2..3 терялся последний отсчёт половины (63 вместо 64),
+     * и поток «худел» на 1.5 %. */
+    for (uint16_t i = mic_phase; i < words && got < n; i += 4) {
+        int16_t v = mic_dc_block((int16_t)(buf[i] & 0xFFFFU));
+        out[got++] = mic_apply_gain(v);
+    }
+    return got;
+}
+
 static uint16_t mic_poll_left(int16_t *out, uint16_t n)
 {
 #if MIC_USE_SD_PB5
-    /* Приём основным блоком: данные уже лежат в циклическом DMA-буфере,
-     * ничего не теряется. Просто снимаем копию и применяем усиление. */
-    /* В буфере DMA на кадр приходится 4 полуслова:
-     *   [L_msb] [L_lsb] [R_msb] [R_lsb]
-     * (32-битный слот = два 16-битных полуслова, каналов два).
-     * Микрофон с L/R на GND отдаёт данные в ЛЕВЫЙ канал, значит нужен
-     * L_msb — каждый четвёртый полуслово. Иначе частота выборки выходит
-     * вчетверо выше и тон «уезжает» (500 Гц выглядит как 2000 Гц). */
-    /* Дамп DMA-буфера показал структуру кадра:
-     *     [0000] [0000] [MSB отсчёта] [LSB отсчёта]
-     * То есть на кадр приходится 4 слова, из них два нулевых, затем старшая
-     * половина (там сигнал) и младшая (там шум и остаток 24-битного слова).
-     * Берём первый ненулевой после нуля — это и есть отсчёт левого канала. */
-    uint16_t got2 = 0;
-    int prev_zero = 1;
-    uint16_t total = (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]));
-    for (uint16_t i = 0; i < total && got2 < n; i++) {
-        int16_t v = (int16_t)(mic_dma[i] & 0xFFFFU);
-        if (v == 0) { prev_zero = 1; continue; }
-        if (!prev_zero) continue;          /* младшая половина — пропускаем */
-        prev_zero = 0;
-        out[got2++] = mic_apply_gain(v);
-    }
-    return got2;    return n;
+    /* Данные уже лежат в циклическом DMA-буфере — ничего не теряется.
+     * Просто снимаем копию и применяем усиление. */
+    return mic_extract(mic_dma, MIC_DMA_WORDS, out, n);
 #else
     SPI_TypeDef *ext = I2SxEXT(SPI3);
     uint16_t got = 0;
@@ -307,10 +384,16 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
 static int16_t mic_apply_gain(int16_t v)
 {
     int32_t a = v;
-    if (mic_gain_shift > 0) {
-        a = (int32_t)v << mic_gain_shift;
-    } else if (mic_gain_shift < 0) {
-        a = (int32_t)v >> (-mic_gain_shift);
+    int sh = mic_gain_shift;
+    /* Страховка: сдвиг >= 32 — неопределённое поведение в C, а на ARM это
+     * ноль. Именно так «пропадали» все отсчёты, когда DMA затирал
+     * mic_gain_shift и в него попадал отсчёт (например 63188). */
+    if (sh > 6) sh = 6;
+    else if (sh < -4) sh = -4;
+    if (sh > 0) {
+        a = (int32_t)v << sh;
+    } else if (sh < 0) {
+        a = (int32_t)v >> (-sh);
     }
     if (a > 32767) a = 32767;
     if (a < -32768) a = -32768;
@@ -370,9 +453,29 @@ void MIC_ClockOnly(int on)
         HAL_I2S_DMAStop(&hi2s3);
         __HAL_I2S_DISABLE(&hi2s3);
         hi2s3.State = HAL_I2S_STATE_READY;
-        /* Мастер-приём: циклический DMA, отсчёты не теряются */
+
+        mic_phase = 0;
+        mic_dc_in = 0;
+        mic_dc_out = 0;
+        mic_half_ready = 0;
+        mic_last_half = 0;
+        mic_overrun_cnt = 0;
+        mic_frames_sent = 0;
+        mic_drop_cnt = 0;
+        MIC_GUARD(0) = 0xA5A50000U;
+        MIC_GUARD(1) = 0xA5A50001U;
+        MIC_GUARD(2) = 0xA5A50002U;
+        MIC_GUARD(3) = 0xA5A50003U;
+
+        /* ВАЖНО: HAL_I2S_Receive_DMA для форматов 24/32 бита умножает Size на 2
+         * (stm32f4xx_hal_i2s.c: RxXferSize = Size << 1). При 32-битном слоте
+         * элемент данных — это ПОЛОВИНА слова, поэтому передавать надо
+         * половину числа слов буфера. Иначе NDTR выходит вдвое больше и DMA
+         * пишет за границу буфера: так уже был затёрт mic_gain_shift
+         * (в него попадали отсчёты, усиление становилось 63188, и все
+         * отсчёты превращались в нули через сдвиг больше 31). */
         if (HAL_I2S_Receive_DMA(&hi2s3, (uint16_t *)mic_dma,
-                                (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]))) == HAL_OK) {
+                                (uint16_t)(MIC_DMA_WORDS / 2U)) == HAL_OK) {
             chat_send("[MIC] приём по DMA идёт: BCLK≈1.07 МГц, WS≈16.7 кГц. "
                       "Стоп: CMD:micstop");
         } else {
@@ -391,13 +494,78 @@ void MIC_ClockOnly(int on)
     } else {
         HAL_I2S_DMAStop(&hi2s3);
         __HAL_I2SEXT_DISABLE(&hi2s3);
+        mic_stream_on = 0;
+        mic_half_ready = 0;
         chat_send("[MIC] такт выключен");
     }
 }
 
 void MIC_Run(int on) { mic_run = on ? 1 : 0; MIC_ClockOnly(on); }
 int  MIC_RunActive(void) { return mic_run && mic_ready; }
-void MIC_RunStep(void) { }
+/* ---------- отдача готовой половины хосту ----------
+ * Вызывается из главного цикла (main.c), НЕ из прерывания: в ISR только
+ * флаг. Половина = MIC_HALF_SAMPLES отсчётов; каждый уходит одной строкой
+ *   "M" + 4 hex на отсчёт + CRLF,
+ * чтобы поток переживал текстовый UART/CDC-канал без бинарного транспорта.
+ * 256 половин/с × 129 байт ≈ 33 КБ/с — CDC держит ~400 КБ/с. */
+#define MIC_HALF_WORDS   (MIC_DMA_WORDS / 2U)
+#define MIC_HALF_SAMPLES (MIC_HALF_WORDS / 4U)
+#define MIC_STREAM_OP    'M'
+
+static char mic_line[MIC_HALF_SAMPLES * 4U + 4U];
+
+/* Поток на хост по умолчанию ВЫКЛЮЧЕН: иначе он забивает консоль и мешает
+ * командам. Включается CMD:micstream 1, выключается micstream 0 / micstop. */
+void MIC_SetStream(int on)
+{
+    mic_stream_on = on ? 1 : 0;
+    if (!mic_stream_on) mic_half_ready = 0;
+    char b[80];
+    int k = snprintf(b, sizeof(b), "[MIC] поток на хост: %s\r\n",
+                     mic_stream_on ? "включён" : "выключен");
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
+int MIC_StreamActive(void) { return mic_stream_on; }
+
+void MIC_RunStep(void)
+{
+    if (!mic_run || !mic_ready || !mic_stream_on) { mic_half_ready = 0; return; }
+
+    uint8_t half = mic_half_ready;
+    if (!half) return;
+
+    /* Половину не забрали до прихода следующей — DMA уже её перезаписал,
+     * такие данные считать нельзя (иначе в поток попадут обрывки). */
+    if (half == mic_last_half) {
+        mic_half_ready = 0;
+        mic_overrun_cnt++;
+        return;
+    }
+    mic_half_ready = 0;
+    mic_last_half = half;
+
+    const uint32_t *src = &mic_dma[(half == 2) ? MIC_HALF_WORDS : 0U];
+    static int16_t smp[MIC_HALF_SAMPLES];
+    uint16_t n = mic_extract(src, MIC_HALF_WORDS, smp, MIC_HALF_SAMPLES);
+    if (n == 0) return;
+
+    static const char hx[] = "0123456789ABCDEF";
+    uint16_t k = 0;
+    mic_line[k++] = MIC_STREAM_OP;
+    for (uint16_t i = 0; i < n; i++) {
+        uint16_t u = (uint16_t)smp[i];
+        mic_line[k++] = hx[(u >> 12) & 0x0FU];
+        mic_line[k++] = hx[(u >>  8) & 0x0FU];
+        mic_line[k++] = hx[(u >>  4) & 0x0FU];
+        mic_line[k++] = hx[ u        & 0x0FU];
+    }
+    mic_line[k++] = '\r';
+    mic_line[k++] = '\n';
+
+    if (chat_send_nb((const uint8_t *)mic_line, k)) mic_frames_sent++;
+    else mic_drop_cnt++;
+}
 
 /* Прямая установка делителя I2SPR (калибровка частоты). */
 void MIC_SetDiv(uint32_t div, uint32_t odd)
@@ -452,6 +620,43 @@ void MIC_PinActivity(void)
 
 void DMA1_Stream5_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_i2s_tx); }
 void DMA1_Stream2_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_i2s_rx); }
+
+/* ---------- готовность половин буфера ----------
+ * В прерывании ТОЛЬКО флаг и счётчик. Копировать буфер здесь нельзя:
+ * попытка memcpy 1 КБ в этом колбэке (8 МБ/с в прерывании) роняла плату.
+ * Саму половину забирает MIC_RunStep из главного цикла. */
+void HAL_I2S_RxHalfCpltCallback(I2S_HandleTypeDef *hi2s)
+{
+    if (hi2s->Instance != SPI3) return;
+    mic_ht_cnt++;
+    mic_half_ready = 1;            /* готова ПЕРВАЯ половина */
+}
+
+void HAL_I2S_RxCpltCallback(I2S_HandleTypeDef *hi2s)
+{
+    if (hi2s->Instance != SPI3) return;
+    mic_tc_cnt++;
+    mic_half_ready = 2;            /* готова ВТОРАЯ половина */
+}
+
+/* Проверка шага 1: прерывания HT/TC приходят, половины чередуются, буфер
+ * DMA не переполняется (контрольные слова целы). */
+void MIC_ReportSeq(void)
+{
+    if (!mic_ready) { chat_send("[MIC] не готов"); return; }
+    int ovf = (MIC_GUARD(0) != 0xA5A50000U || MIC_GUARD(1) != 0xA5A50001U ||
+               MIC_GUARD(2) != 0xA5A50002U || MIC_GUARD(3) != 0xA5A50003U);
+    char b[320];
+    int k = snprintf(b, sizeof(b),
+        "[MIC] seq: HT=%lu TC=%lu | half=%u last=%u | фаза=%u | усиление=%d | "
+        "отправлено=%lu пропущено=%lu | переполнение буфера=%s\r\n",
+        (unsigned long)mic_ht_cnt, (unsigned long)mic_tc_cnt,
+        (unsigned)mic_half_ready, (unsigned)mic_last_half,
+        (unsigned)mic_phase, mic_gain_shift,
+        (unsigned long)mic_frames_sent, (unsigned long)mic_drop_cnt,
+        ovf ? "ДА" : "нет");
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
 
 void MIC_Report(void)
 {
@@ -632,7 +837,70 @@ void MIC_Report(void) { }
 void MIC_PinActivity(void) { }
 void MIC_Run(int on) { (void)on; }
 int  MIC_RunActive(void) { return 0; }
-void MIC_RunStep(void) { }
+/* ---------- отдача готовой половины хосту ----------
+ * Вызывается из главного цикла (main.c), НЕ из прерывания: в ISR только
+ * флаг. Половина = MIC_HALF_SAMPLES отсчётов; каждый уходит одной строкой
+ *   "M" + 4 hex на отсчёт + CRLF,
+ * чтобы поток переживал текстовый UART/CDC-канал без бинарного транспорта.
+ * 256 половин/с × 129 байт ≈ 33 КБ/с — CDC держит ~400 КБ/с. */
+#define MIC_HALF_WORDS   (MIC_DMA_WORDS / 2U)
+#define MIC_HALF_SAMPLES (MIC_HALF_WORDS / 4U)
+#define MIC_STREAM_OP    'M'
+
+static char mic_line[MIC_HALF_SAMPLES * 4U + 4U];
+
+/* Поток на хост по умолчанию ВЫКЛЮЧЕН: иначе он забивает консоль и мешает
+ * командам. Включается CMD:micstream 1, выключается micstream 0 / micstop. */
+void MIC_SetStream(int on)
+{
+    mic_stream_on = on ? 1 : 0;
+    if (!mic_stream_on) mic_half_ready = 0;
+    char b[80];
+    int k = snprintf(b, sizeof(b), "[MIC] поток на хост: %s\r\n",
+                     mic_stream_on ? "включён" : "выключен");
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
+int MIC_StreamActive(void) { return mic_stream_on; }
+
+void MIC_RunStep(void)
+{
+    if (!mic_run || !mic_ready || !mic_stream_on) { mic_half_ready = 0; return; }
+
+    uint8_t half = mic_half_ready;
+    if (!half) return;
+
+    /* Половину не забрали до прихода следующей — DMA уже её перезаписал,
+     * такие данные считать нельзя (иначе в поток попадут обрывки). */
+    if (half == mic_last_half) {
+        mic_half_ready = 0;
+        mic_overrun_cnt++;
+        return;
+    }
+    mic_half_ready = 0;
+    mic_last_half = half;
+
+    const uint32_t *src = &mic_dma[(half == 2) ? MIC_HALF_WORDS : 0U];
+    static int16_t smp[MIC_HALF_SAMPLES];
+    uint16_t n = mic_extract(src, MIC_HALF_WORDS, smp, MIC_HALF_SAMPLES);
+    if (n == 0) return;
+
+    static const char hx[] = "0123456789ABCDEF";
+    uint16_t k = 0;
+    mic_line[k++] = MIC_STREAM_OP;
+    for (uint16_t i = 0; i < n; i++) {
+        uint16_t u = (uint16_t)smp[i];
+        mic_line[k++] = hx[(u >> 12) & 0x0FU];
+        mic_line[k++] = hx[(u >>  8) & 0x0FU];
+        mic_line[k++] = hx[(u >>  4) & 0x0FU];
+        mic_line[k++] = hx[ u        & 0x0FU];
+    }
+    mic_line[k++] = '\r';
+    mic_line[k++] = '\n';
+
+    if (chat_send_nb((const uint8_t *)mic_line, k)) mic_frames_sent++;
+    else mic_drop_cnt++;
+}
 void MIC_MeasureFreq(void) { }
 void MIC_SetDiv(uint32_t div, uint32_t odd) { (void)div; (void)odd; }
 void MIC_PollCapture(void) { }
@@ -643,5 +911,8 @@ void MIC_RecordHex(uint32_t ms) { (void)ms; }
 void MIC_RawChunk(uint32_t count) { (void)count; }
 void MIC_SetRawAll(int on) { (void)on; }
 void MIC_DumpDma(uint32_t count) { (void)count; }
+void MIC_ReportSeq(void) { }
+void MIC_SetStream(int on) { (void)on; }
+int  MIC_StreamActive(void) { return 0; }
 
 #endif /* ENABLE_I2S_MIC */

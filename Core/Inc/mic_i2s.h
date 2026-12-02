@@ -67,6 +67,15 @@ void MIC_RawChunk(uint32_t count);
 /* micraw отдаёт все куски подряд (для разбора структуры потока). */
 void MIC_SetRawAll(int on);
 
+/* Непрерывный поток готовых половин DMA на хост (CMD:micstream 1).
+ * По умолчанию выключен, чтобы не забивать консоль. */
+void MIC_SetStream(int on);
+int  MIC_StreamActive(void);
+
+/* Счётчики прерываний HT/TC, номер готовой половины, фаза кадра и признак
+ * переполнения DMA-буфера (проверка шага «колбэки только ставят флаг»). */
+void MIC_ReportSeq(void);
+
 /* Дамп циклического DMA-буфера (для разбора структуры). */
 void MIC_DumpDma(uint32_t count);
 
