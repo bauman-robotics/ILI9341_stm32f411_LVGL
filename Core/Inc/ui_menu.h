@@ -28,6 +28,11 @@ void ui_show_touch_test(void);
 void ui_show_bigtext(void);
 void ui_show_colors(void);
 
+/* Общие помощники для экранов в отдельных файлах: очистить экран и добавить
+ * кнопку «меню» в угол. */
+void ui_reset_screen(void);
+void ui_add_menu_button(void);
+
 /* Конструкторы режимов вызывают это для своих периодических таймеров,
  * чтобы коммутатор мог их удалить при переходе. */
 void ui_register_mode_timer(lv_timer_t *t);

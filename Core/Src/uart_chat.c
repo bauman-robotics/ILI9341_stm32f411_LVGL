@@ -9,6 +9,7 @@
 #include "lvgl_touchscreen.h"
 #include "lvgl_port.h"   /* clock_set_time/date */
 #include "ui_demo.h"
+#include "audio_screen.h"
 #include "touchscreen.h"
 #include "config_store.h"
 #include "mic_i2s.h"
@@ -279,6 +280,11 @@ static void handle_cmd(const char *cmd)
     }
     if (strcmp(cmd, "mic") == 0) {
         MIC_Report();
+        return;
+    }
+    if (strcmp(cmd, "audio") == 0) {
+        ui_show_audio();
+        chat_send("[CMD] аудио");
         return;
     }
     if (strcmp(cmd, "peer") == 0) {

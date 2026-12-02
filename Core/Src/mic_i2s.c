@@ -607,6 +607,12 @@ void MIC_SetComb(int on)
 
 int MIC_CombActive(void) { return mic_comb_on; }
 
+uint16_t MIC_GetWaveform(int16_t *out, uint16_t n)
+{
+    if (!mic_ready || out == NULL || n == 0) return 0;
+    return mic_extract(mic_dma, MIC_DMA_WORDS, out, n);
+}
+
 void MIC_RunStep(void)
 {
     if (!mic_run || !mic_ready || !mic_stream_on) { mic_half_ready = 0; return; }
@@ -911,6 +917,8 @@ void MIC_DumpDma(uint32_t count)
 }
 
 #else  /* ENABLE_I2S_MIC == 0 */
+/* Заглушки: модуль выключен флагом ENABLE_I2S_MIC. Ровно по одной на функцию
+ * из mic_i2s.h — раньше здесь оставались куски реального кода от правок. */
 
 void MIC_Init(void) { }
 int  MIC_Capture(uint16_t *buf, uint16_t n) { (void)buf; (void)n; return -1; }
@@ -918,89 +926,10 @@ void MIC_Report(void) { }
 void MIC_PinActivity(void) { }
 void MIC_Run(int on) { (void)on; }
 int  MIC_RunActive(void) { return 0; }
-/* ---------- отдача готовой половины хосту ----------
- * Вызывается из главного цикла (main.c), НЕ из прерывания: в ISR только
- * флаг. Половина = MIC_HALF_SAMPLES отсчётов; каждый уходит одной строкой
- *   "M" + 4 hex на отсчёт + CRLF,
- * чтобы поток переживал текстовый UART/CDC-канал без бинарного транспорта.
- * 256 половин/с × 129 байт ≈ 33 КБ/с — CDC держит ~400 КБ/с. */
-#define MIC_HALF_WORDS   (MIC_DMA_WORDS / 2U)
-#define MIC_HALF_SAMPLES (MIC_HALF_WORDS / 4U)
-#define MIC_STREAM_OP    'M'
-
-static char mic_line[MIC_HALF_SAMPLES * 4U + 4U];
-
-/* Поток на хост по умолчанию ВЫКЛЮЧЕН: иначе он забивает консоль и мешает
- * командам. Включается CMD:micstream 1, выключается micstream 0 / micstop. */
-void MIC_SetStream(int on)
-{
-    mic_stream_on = on ? 1 : 0;
-    if (!mic_stream_on) mic_half_ready = 0;
-    char b[80];
-    int k = snprintf(b, sizeof(b), "[MIC] поток на хост: %s\r\n",
-                     mic_stream_on ? "включён" : "выключен");
-    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
-}
-
-int MIC_StreamActive(void) { return mic_stream_on; }
-
-/* Переключатель гребёнки на ходу: нужно, чтобы измерить её эффект
- * на одной и той же прошивке. */
-void MIC_SetComb(int on)
-{
-    mic_comb_on = on ? 1 : 0;
-    if (!mic_comb_on) {
-        memset(mic_comb_buf, 0, sizeof(mic_comb_buf));
-        mic_comb_pos = 0;
-    }
-    char b[96];
-    int k = snprintf(b, sizeof(b), "[MIC] гребёнка %lu Гц: %s\r\n",
-                     (unsigned long)MIC_HUM_HZ, mic_comb_on ? "включена" : "выключена");
-    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
-}
-
-int MIC_CombActive(void) { return mic_comb_on; }
-
-void MIC_RunStep(void)
-{
-    if (!mic_run || !mic_ready || !mic_stream_on) { mic_half_ready = 0; return; }
-
-    uint8_t half = mic_half_ready;
-    if (!half) return;
-
-    /* Половину не забрали до прихода следующей — DMA уже её перезаписал,
-     * такие данные считать нельзя (иначе в поток попадут обрывки). */
-    if (half == mic_last_half) {
-        mic_half_ready = 0;
-        mic_overrun_cnt++;
-        return;
-    }
-    mic_half_ready = 0;
-    mic_last_half = half;
-
-    const uint32_t *src = &mic_dma[(half == 2) ? MIC_HALF_WORDS : 0U];
-    static int16_t smp[MIC_HALF_SAMPLES];
-    uint16_t n = mic_extract(src, MIC_HALF_WORDS, smp, MIC_HALF_SAMPLES);
-    if (n == 0) return;
-
-    static const char hx[] = "0123456789ABCDEF";
-    uint16_t k = 0;
-    mic_line[k++] = MIC_STREAM_OP;
-    for (uint16_t i = 0; i < n; i++) {
-        uint16_t u = (uint16_t)smp[i];
-        mic_line[k++] = hx[(u >> 12) & 0x0FU];
-        mic_line[k++] = hx[(u >>  8) & 0x0FU];
-        mic_line[k++] = hx[(u >>  4) & 0x0FU];
-        mic_line[k++] = hx[ u        & 0x0FU];
-    }
-    mic_line[k++] = '\r';
-    mic_line[k++] = '\n';
-
-    if (chat_send_nb((const uint8_t *)mic_line, k)) mic_frames_sent++;
-    else mic_drop_cnt++;
-}
+void MIC_RunStep(void) { }
 void MIC_MeasureFreq(void) { }
 void MIC_SetDiv(uint32_t div, uint32_t odd) { (void)div; (void)odd; }
+void MIC_ClockOnly(int on) { (void)on; }
 void MIC_PollCapture(void) { }
 void MIC_SetHalf(int h) { (void)h; }
 void MIC_SetGainShift(int g) { (void)g; }
@@ -1010,9 +939,10 @@ void MIC_RawChunk(uint32_t count) { (void)count; }
 void MIC_SetRawAll(int on) { (void)on; }
 void MIC_DumpDma(uint32_t count) { (void)count; }
 void MIC_ReportSeq(void) { }
+uint16_t MIC_GetWaveform(int16_t *out, uint16_t n) { (void)out; (void)n; return 0; }
 void MIC_SetStream(int on) { (void)on; }
+int  MIC_StreamActive(void) { return 0; }
 void MIC_SetComb(int on) { (void)on; }
 int  MIC_CombActive(void) { return 0; }
-int  MIC_StreamActive(void) { return 0; }
 
 #endif /* ENABLE_I2S_MIC */

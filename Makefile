@@ -65,6 +65,7 @@ Core/Src/mic_i2s.c \
 Core/Src/link_peer.c \
 Core/Src/cmd_bin.c \
 Core/Src/ui_image.c \
+Core/Src/audio_screen.c \
 Core/Src/fault_log.c \
 Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_core.c \
 Middlewares/ST/STM32_USB_Device_Library/Core/Src/usbd_ctlreq.c \

@@ -16,6 +16,7 @@
 #include "uart_chat.h"
 #include "color_test_screen.h"
 #include "ui_demo.h"
+#include "audio_screen.h"
 #include "touch_test.h"
 #include "touchscreen.h"
 #include "config_store.h"        /* create_touch_calib_screen */
@@ -54,7 +55,7 @@ void ui_register_mode_timer(lv_timer_t *t)
     }
 }
 
-static void ui_reset_screen(void)
+void ui_reset_screen(void)
 {
     ui_image_close();   /* картинка рисуется мимо LVGL — закрыть перед сменой экрана */
     /* Экран удаляется — приёмник UART-текста мог указывать на его объект.
@@ -92,7 +93,7 @@ static void menu_item_cb(lv_event_t *e)
         case 2: ui_show_keyboard();    break;
         case 3: ui_show_calib_menu(); break;
         case 4: ui_show_bigtext();     break;
-        case 5: ui_demo_start();       break;
+        case 5: ui_show_audio();       break;   /* демо убрано из меню */
 #if ENABLE_IMAGE_MODE && !HOST_SCREEN_COMBINED
         case 6: ui_show_image();       break;
 #endif
@@ -161,7 +162,7 @@ void ui_show_menu(void)
 #else
     menu_add_item(scr, "Большой текст",  4, 158);
 #endif
-    menu_add_item(scr, "Демо",           5, 190);
+    menu_add_item(scr, "Аудио",          5, 190);
 #if ENABLE_IMAGE_MODE && !HOST_SCREEN_COMBINED
     menu_add_item(scr, "Картинка",       6, 222);
 #endif
@@ -188,7 +189,7 @@ void ui_show_image(void)
 }
 #endif
 
-static void add_menu_button(void)
+void ui_add_menu_button(void)
 {
     menu_fonts_init();
     lv_obj_t *scr = lv_screen_active();
@@ -215,7 +216,7 @@ void ui_show_clock(void)
     ui_reset_screen();
     ui_log("CLOCK");
     create_clock_screen();
-    add_menu_button();
+    ui_add_menu_button();
 }
 
 void ui_show_cube(void)
@@ -223,7 +224,7 @@ void ui_show_cube(void)
     ui_reset_screen();
     ui_log("CUBE");
     create_anim_cube_screen();
-    add_menu_button();
+    ui_add_menu_button();
 }
 
 void ui_show_keyboard(void)
@@ -409,7 +410,7 @@ void ui_show_calib_menu(void)
     calib_add_item(scr, "Тест калибровки",  1, 106);
     calib_add_item(scr, "Сброс к заводской", 2, 148);
 
-    add_menu_button();
+    ui_add_menu_button();
 }
 
 /* Полноэкранное текстовое окно: сюда пишет и UART, и его же можно читать.
@@ -457,7 +458,7 @@ void ui_show_colors(void)
     ui_reset_screen();
     ui_log("COLORS");
     create_color_test_screen();
-    add_menu_button();
+    ui_add_menu_button();
 }
 
 void ui_show_touch_test(void)
@@ -465,7 +466,7 @@ void ui_show_touch_test(void)
     ui_reset_screen();
     ui_log("TOUCH_TEST");
     create_touch_test_screen();
-    add_menu_button();
+    ui_add_menu_button();
 }
 
 void ui_show_touch_calib(void)

@@ -72,6 +72,10 @@ void MIC_SetRawAll(int on);
 void MIC_SetStream(int on);
 int  MIC_StreamActive(void);
 
+/* Последние n отсчётов из циклического буфера — для осциллограммы на экране.
+ * Усиление и разбор кадра те же, что для CMD:mic. Возвращает число отсчётов. */
+uint16_t MIC_GetWaveform(int16_t *out, uint16_t n);
+
 /* Подавление сетевой наводки гребёнкой (CMD:miccomb 0|1). */
 void MIC_SetComb(int on);
 int  MIC_CombActive(void);
