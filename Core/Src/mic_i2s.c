@@ -277,12 +277,13 @@ void MIC_PollCapture(void)
         if (i & 1) { if (v) rnz++; if (v < rmin) rmin = v; if (v > rmax) rmax = v; }
         else       { if (v) lnz++; if (v < lmin) lmin = v; if (v > lmax) lmax = v; }
     }
-    char b[220];
+    char b[240];
     int k = snprintf(b, sizeof(b),
-                     "[MIC] poll %u: левый %d..%d (%lu ненул), правый %d..%d (%lu) | %08lX %08lX\r\n",
-                     (unsigned)got, lmin, lmax, (unsigned long)lnz, rmin, rmax,
-                     (unsigned long)rnz, (unsigned long)mic_rx32[0],
-                     (unsigned long)mic_rx32[1]);
+                     "[MIC] RAW8: %08lX %08lX %08lX %08lX %08lX %08lX %08lX %08lX\r\n",
+                     (unsigned long)mic_rx32[0], (unsigned long)mic_rx32[1],
+                     (unsigned long)mic_rx32[2], (unsigned long)mic_rx32[3],
+                     (unsigned long)mic_rx32[4], (unsigned long)mic_rx32[5],
+                     (unsigned long)mic_rx32[6], (unsigned long)mic_rx32[7]);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
@@ -388,22 +389,30 @@ void MIC_Report(void)
 
     /* INMP441: 24 бита в 32-битном слоте, L/R=GND → данные в левом канале
      * (чётные слова). Старшие 16 бит — самый громкий разряд. */
+    /* Постоянная составляющая не должна попадать в уровень: у INMP441
+     * в старших 16 битах виден заметный сдвиг, он раздувает обычный RMS. */
     int16_t vmin = 32767, vmax = -32768;
-    int64_t sum2 = 0;
+    int64_t sum = 0;
     int nz = 0;
     for (uint16_t i = 0; i < got; i++) {
         int16_t v = left[i];
         if (v) nz++;
         if (v < vmin) vmin = v;
         if (v > vmax) vmax = v;
-        sum2 += (int32_t)v * v;
+        sum += v;
     }
-    double rms = got ? sqrt((double)sum2 / got) : 0.0;
-    char b[200];
+    double mean = got ? (double)sum / got : 0.0;
+    int64_t sum2 = 0;
+    for (uint16_t i = 0; i < got; i++) {
+        double d = (double)left[i] - mean;
+        sum2 += (int64_t)(d * d);
+    }
+    double ac_rms = got ? sqrt((double)sum2 / got) : 0.0;
+    char b[210];
     int k = snprintf(b, sizeof(b),
-                     "[MIC] %u сэмплов L (ненулевых %d) | %d..%d rms=%.1f | "
+                     "[MIC] n=%u | размах=%d | смещение=%.0f | AC rms=%.1f | "
                      "%d %d %d %d %d %d\r\n",
-                     (unsigned)got, nz, vmin, vmax, rms,
+                     (unsigned)got, (int)vmax - (int)vmin, mean, ac_rms,
                      left[0], left[1], left[2], left[3], left[4], left[5]);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
