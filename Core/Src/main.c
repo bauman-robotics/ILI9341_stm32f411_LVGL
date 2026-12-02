@@ -194,7 +194,23 @@ chat_send_raw((const uint8_t *)uart_buf_1, (uint32_t)strlen(uart_buf_1));
 #endif
     /* Пока идёт вывод картинки, LVGL не трогаем: любая его перерисовка
      * закрасит полосы, которые пишутся прямо в панель. */
-    if (!ui_image_active()) lv_timer_handler();
+    if (!ui_image_active()) {
+      /* Замер отрисовки LVGL: сколько тактов уходит на кадр. Счётчик DWT
+       * считает такты ядра (96 МГц). См. CMD:audiotime / CMD:uitime. */
+      static uint8_t dwt_on;
+      static uint32_t t_sum, t_max, t_cnt;
+      if (!dwt_on) {
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+        dwt_on = 1;
+      }
+      uint32_t c0 = DWT->CYCCNT;
+      lv_timer_handler();
+      uint32_t dt = DWT->CYCCNT - c0;
+      t_sum += dt; t_cnt++;
+      if (dt > t_max) t_max = dt;
+      ui_perf_set(t_sum, t_max, t_cnt);
+    }
 
 #if !TOUCH_CALIB_MODE
     // Touchscreen testing - LED по T_IRQ (PB9)

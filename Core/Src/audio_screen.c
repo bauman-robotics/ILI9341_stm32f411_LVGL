@@ -27,8 +27,10 @@
 #include "ui_menu.h"
 #include "mic_i2s.h"
 #include "config.h"
+#include "uart_chat.h"
 
 #include "lvgl.h"
+#include "main.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -87,6 +89,22 @@ static int32_t     aud_scale = 200;      /* текущий «полный раз
 static uint8_t     aud_mode;             /* текущий вариант визуализации */
 static uint8_t     aud_mode_init;        /* вариант взят из конфига/команды */
 static uint32_t    aud_tick;
+
+/* Статистика кадра: сколько тактов уходит на подготовку картинки.
+ * DWT->CYCCNT считает такты ядра, 96 МГц → 1 мкс = 96 тактов. */
+static uint32_t    aud_cyc_sum, aud_cyc_max, aud_frames;
+static uint32_t    aud_last_ms, aud_per_sum;   /* реальный период кадров */
+static uint8_t     aud_dwt_ready;
+
+static uint32_t aud_cyc(void)
+{
+    if (!aud_dwt_ready) {
+        CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+        aud_dwt_ready = 1;
+    }
+    return DWT->CYCCNT;
+}
 
 /* Полосы спектра: 16 значений, логарифмически от 90 Гц до 6.6 кГц. */
 static const uint16_t aud_band_hz[AUD_BANDS] = {
@@ -193,6 +211,10 @@ static void aud_timer_cb(lv_timer_t *t)
 {
     (void)t;
     if (aud_line == NULL) return;
+    uint32_t cyc0 = aud_cyc();
+    uint32_t now_ms = HAL_GetTick();
+    if (aud_last_ms) { aud_per_sum += now_ms - aud_last_ms; }
+    aud_last_ms = now_ms;
 
     uint16_t n = MIC_GetWaveform(aud_buf, AUD_WIN);
     aud_n = n;
@@ -247,6 +269,31 @@ static void aud_timer_cb(lv_timer_t *t)
         snprintf(b, sizeof(b), "%s  пик %ld", nm, (long)peak);
         lv_label_set_text(aud_lvl, b);
     }
+
+    uint32_t dt = aud_cyc() - cyc0;
+    aud_frames++;
+    aud_cyc_sum += dt;
+    if (dt > aud_cyc_max) aud_cyc_max = dt;
+}
+
+/* Печать статистики: CMD:audiotime */
+void ui_audio_report(void)
+{
+    char b[128];
+    double per = aud_frames > 1 ? (double)aud_per_sum / (aud_frames - 1) : 0.0;
+    double busy = aud_frames ? (double)aud_cyc_sum / 96000.0 : 0.0;
+    int n = snprintf(b, sizeof(b),
+        "[AUD] кадров=%lu | период %.1f мс (%.1f кадр/с) | подготовка %.2f мс (макс %.2f), это %.1f%%\r\n",
+        (unsigned long)aud_frames, per, per > 0 ? 1000.0 / per : 0.0,
+        aud_frames ? busy / aud_frames : 0.0,
+        (double)aud_cyc_max / 96000.0,
+        (per > 0 && aud_frames) ? busy / aud_frames * 100.0 / per : 0.0);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+    aud_frames = 0;
+    aud_cyc_sum = 0;
+    aud_cyc_max = 0;
+    aud_per_sum = 0;
+    aud_last_ms = 0;
 }
 
 /* --------------------------------------------------------------------------
@@ -375,6 +422,7 @@ int ui_audio_get_mode(void) { return aud_mode; }
 #else  /* ENABLE_I2S_MIC == 0 */
 
 void ui_show_audio(void) { }
+void ui_audio_report(void) { }
 void ui_audio_set_mode(int mode) { (void)mode; }
 int  ui_audio_get_mode(void) { return 0; }
 

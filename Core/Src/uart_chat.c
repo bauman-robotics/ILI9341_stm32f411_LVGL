@@ -287,6 +287,18 @@ static void handle_cmd(const char *cmd)
         chat_send("[CMD] аудио");
         return;
     }
+    if (strcmp(cmd, "ticktest") == 0) {
+        ui_tick_report();
+        return;
+    }
+    if (strcmp(cmd, "uitime") == 0) {
+        ui_perf_report();
+        return;
+    }
+    if (strcmp(cmd, "audiotime") == 0) {
+        ui_audio_report();
+        return;
+    }
     if (strncmp(cmd, "audioviz", 8) == 0) {
         int m = atoi(cmd + 8);
         ui_audio_set_mode(m);

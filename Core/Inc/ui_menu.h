@@ -37,6 +37,12 @@ void ui_add_menu_button(void);
  * чтобы коммутатор мог их удалить при переходе. */
 void ui_register_mode_timer(lv_timer_t *t);
 
+/* Статистика времени отрисовки (CMD:uitime): главный цикл кладёт сюда
+ * суммарные такты, а команда их печатает и обнуляет. */
+void ui_perf_set(uint32_t sum, uint32_t max, uint32_t cnt);
+void ui_perf_report(void);
+void ui_tick_report(void);   /* CMD:ticktest: HAL_GetTick и DWT->CYCCNT */
+
 /* Визуализация эмулированного касания: красное кольцо в точке нажатия.
  * Живёт на верхнем слое LVGL, поэтому видно поверх любого экрана. */
 void    ui_touch_vis_enable(int on);

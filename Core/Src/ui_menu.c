@@ -47,6 +47,43 @@ static uint8_t   menu_font_ready;
 static void menu_fonts_init(void);   /* определена ниже */
 
 
+/* Статистика отрисовки из главного цикла (для CMD:uitime). */
+static uint32_t ui_t_sum, ui_t_max, ui_t_cnt, ui_t_t0;
+
+void ui_perf_set(uint32_t sum, uint32_t max, uint32_t cnt)
+{
+    if (ui_t_cnt == 0) ui_t_t0 = HAL_GetTick();
+    ui_t_sum = sum; ui_t_max = max; ui_t_cnt = cnt;
+}
+
+/* Проверка тактирования: печатает HAL_GetTick и DWT->CYCCNT, чтобы снаружи
+ * сравнить их с реальным временем (CMD:ticktest). */
+void ui_tick_report(void)
+{
+    CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+    DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
+    char b[96];
+    int n = snprintf(b, sizeof(b), "[TICK] ms=%lu cyc=%lu\r\n",
+                     (unsigned long)HAL_GetTick(), (unsigned long)DWT->CYCCNT);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+}
+
+void ui_perf_report(void)
+{
+    char b[128];
+    /* 96 МГц: 1 мкс = 96 тактов, 1 мс = 96000 тактов. */
+    uint32_t win = HAL_GetTick() - ui_t_t0;      /* окно измерения, мс */
+    double busy = (double)ui_t_sum / 96000.0;    /* всего в отрисовке, мс */
+    int n = snprintf(b, sizeof(b),
+        "[UI] окно=%lu мс | вызовов=%lu | средн=%.2f мс | макс=%.2f мс | занято %.1f%%\r\n",
+        (unsigned long)win, (unsigned long)ui_t_cnt,
+        ui_t_cnt ? busy / ui_t_cnt : 0.0,
+        (double)ui_t_max / 96000.0,
+        win ? busy * 100.0 / (double)win : 0.0);
+    if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+    ui_t_sum = ui_t_max = ui_t_cnt = 0;
+}
+
 void ui_register_mode_timer(lv_timer_t *t)
 {
     if (t == NULL) return;

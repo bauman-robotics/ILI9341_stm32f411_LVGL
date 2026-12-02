@@ -20,6 +20,9 @@ void ui_show_audio(void);
 void ui_audio_set_mode(int mode);
 int  ui_audio_get_mode(void);
 
+/* Напечатать статистику отрисовки (CMD:audiotime). */
+void ui_audio_report(void);
+
 #ifdef __cplusplus
 }
 #endif
