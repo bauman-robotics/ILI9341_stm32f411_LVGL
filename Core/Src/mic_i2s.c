@@ -164,7 +164,14 @@ void MIC_Init(void)
     hi2s3.Init.Mode = I2S_MODE_MASTER_TX;   /* полный дуплекс через ext */
 #endif
     hi2s3.Init.Standard = I2S_STANDARD_PHILLIPS;
-    hi2s3.Init.DataFormat = I2S_DATAFORMAT_32B;   /* INMP441: 24 бита в 32-битном слоте */
+#if MIC_USE_SD_PB5
+    /* 16-битный слот: в буфере DMA ровно по одному полуслову на слот,
+     * кадр = 2 полуслова (левый, правый). Так проще всего и без сюрпризов;
+     * INMP441 отдаёт старшие 16 бит своих 24. */
+    hi2s3.Init.DataFormat = I2S_DATAFORMAT_16B;
+#else
+    hi2s3.Init.DataFormat = I2S_DATAFORMAT_32B;   /* полный дуплекс через ext */
+#endif
     hi2s3.Init.MCLKOutput = I2S_MCLKOUTPUT_DISABLE;
     /* HAL для I2S3 на F411 не умеет считать частоту: HAL_RCCEx_GetPeriphCLKFreq
      * возвращает 0, и инициализация падает с HAL_I2S_ERROR_PRESCALER.
@@ -253,8 +260,18 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
 #if MIC_USE_SD_PB5
     /* Приём основным блоком: данные уже лежат в циклическом DMA-буфере,
      * ничего не теряется. Просто снимаем копию и применяем усиление. */
-    if (n > sizeof(mic_dma) / sizeof(mic_dma[0])) n = sizeof(mic_dma) / sizeof(mic_dma[0]);
-    for (uint16_t i = 0; i < n; i++) out[i] = mic_apply_gain((int16_t)mic_dma[i]);
+    /* В буфере DMA на кадр приходится 4 полуслова:
+     *   [L_msb] [L_lsb] [R_msb] [R_lsb]
+     * (32-битный слот = два 16-битных полуслова, каналов два).
+     * Микрофон с L/R на GND отдаёт данные в ЛЕВЫЙ канал, значит нужен
+     * L_msb — каждый четвёртый полуслово. Иначе частота выборки выходит
+     * вчетверо выше и тон «уезжает» (500 Гц выглядит как 2000 Гц). */
+    /* 16-битный слот: кадр = [левый][правый]. Микрофон с L/R на GND
+     * отдаёт данные в левый канал — берём каждый второй отсчёт. */
+    uint16_t avail = (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]) / 2U);
+    if (n > avail) n = avail;
+    for (uint16_t i = 0; i < n; i++)
+        out[i] = mic_apply_gain((int16_t)mic_dma[(uint32_t)i * 2U]);
     return n;
 #else
     SPI_TypeDef *ext = I2SxEXT(SPI3);
@@ -578,6 +595,24 @@ void MIC_RawChunk(uint32_t count)
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
+
+/* Дамп циклического DMA-буфера: видно, как лежат каналы и где данные. */
+void MIC_DumpDma(uint32_t count)
+{
+    if (!mic_ready) { chat_send("[MIC] не готов"); return; }
+    if (count == 0) count = 32;
+    if (count > 128) count = 128;
+    char buf[120];
+    int n = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        n += snprintf(buf + n, sizeof(buf) - n, "%04X ", (unsigned)mic_dma[i]);
+        if (n > 90 || i + 1 == count) {
+            chat_send_raw((const uint8_t *)buf, (uint32_t)n);
+            n = 0;
+        }
+    }
+}
+
 #else  /* ENABLE_I2S_MIC == 0 */
 
 void MIC_Init(void) { }
@@ -596,5 +631,6 @@ void MIC_DumpStream(void) { }
 void MIC_RecordHex(uint32_t ms) { (void)ms; }
 void MIC_RawChunk(uint32_t count) { (void)count; }
 void MIC_SetRawAll(int on) { (void)on; }
+void MIC_DumpDma(uint32_t count) { (void)count; }
 
 #endif /* ENABLE_I2S_MIC */

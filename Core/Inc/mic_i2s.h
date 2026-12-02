@@ -67,4 +67,7 @@ void MIC_RawChunk(uint32_t count);
 /* micraw отдаёт все куски подряд (для разбора структуры потока). */
 void MIC_SetRawAll(int on);
 
+/* Дамп циклического DMA-буфера (для разбора структуры). */
+void MIC_DumpDma(uint32_t count);
+
 #endif /* MIC_I2S_H */

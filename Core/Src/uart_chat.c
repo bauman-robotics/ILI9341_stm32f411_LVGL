@@ -213,6 +213,10 @@ static void handle_cmd(const char *cmd)
         MIC_SetDiv((uint32_t)div, (uint32_t)odd);
         return;
     }
+    if (strncmp(cmd, "micdma", 6) == 0) {
+        MIC_DumpDma((uint32_t)atoi(cmd + 6));
+        return;
+    }
     if (strncmp(cmd, "micrawall", 9) == 0) {
         MIC_SetRawAll(atoi(cmd + 9));
         chat_send("[MIC] режим сырых кусков");
