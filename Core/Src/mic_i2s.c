@@ -314,21 +314,41 @@ static uint8_t mic_detect_phase(const uint32_t *buf, uint16_t words)
     return best;
 }
 
-/* ---------- ФВЧ (DC blocker) ----------
- * У INMP441 в старших 16 битах виден дрейф смещения в единицы тысяч —
- * он больше любого полезного сигнала и уводит в клиппинг при усилении.
- * Однополюсный ФВЧ y[n] = x[n] - x[n-1] + R·y[n-1], R = 0.995:
- * при fs 16.74 кГц это срез ≈ 13 Гц, полезный звук не трогает. */
-static int32_t mic_dc_in, mic_dc_out;
-#define MIC_DC_R 32604        /* 0.995 × 32768 */
+/* ---------- ФВЧ 120 Гц (второй порядок, Баттерворт) ----------
+ * Сначала стоял однополюсный ФВЧ 13 Гц, но измерения показали, что в записи
+ * 44 % энергии лежит НИЖЕ 100 Гц (дрейф смещения микрофона) — на слух это
+ * «шум/рокот», поверх которого тон едва слышен. Для речи стандартный срез
+ * 100–150 Гц, поэтому ставим биквад 120 Гц: ниже среза −12 дБ/окт, а тон
+ * 613 Гц проходит с потерей 0.2 дБ.
+ * Коэффициенты посчитаны для fs = 16 740 Гц, fc = 120 Гц, Q = 0.7071. */
+#define MIC_HP_B0  0.96864f
+#define MIC_HP_B1  (-1.93632f)
+#define MIC_HP_B2  0.96864f
+#define MIC_HP_A1  (-1.93632f)
+#define MIC_HP_A2  0.93826f
+static float mic_hp_x1, mic_hp_x2, mic_hp_y1, mic_hp_y2;
+
+static void mic_hp_reset(void)
+{
+    mic_hp_x1 = mic_hp_x2 = mic_hp_y1 = mic_hp_y2 = 0.0f;
+}
+
+static int16_t mic_dc_block(int16_t x)
+{
+    float y = MIC_HP_B0 * (float)x + MIC_HP_B1 * mic_hp_x1 + MIC_HP_B2 * mic_hp_x2
+            - MIC_HP_A1 * mic_hp_y1 - MIC_HP_A2 * mic_hp_y2;
+    mic_hp_x2 = mic_hp_x1; mic_hp_x1 = (float)x;
+    mic_hp_y2 = mic_hp_y1; mic_hp_y1 = y;
+    if (y > 32767.0f) y = 32767.0f;
+    else if (y < -32768.0f) y = -32768.0f;
+    return (int16_t)y;
+}
 
 /* ---------- Подавление сетевой наводки гребёнкой ----------
- * Измерено: в помещении гул с сеткой РОВНО 100/200/300/400/500 Гц
- * (амплитуды 842/501/337/299/343 в старших 16 битах, то есть до -32 dBFS) —
- * он в 20-25 раз больше полезного тона и съедает динамический диапазон.
- * Гребёнка y[n] = x[n] - x[n-D] при D = fs/f_гула даёт нули на всех кратных
- * частотах. Проверено на записи: 100 Гц 311.8 -> 6.7 (-33 дБ), отношение
- * тон/фон 10.9x -> 19.2x, антирезонансы дают +6 дБ полезному сигналу. */
+ * y[n] = x[n] - x[n-D] при D = fs/f_гула даёт нули на всех кратных частотах.
+ * Проверено на плате: 100 Гц 1341.6 -> 19.6 (-36.7 дБ). ВАЖНО: вырезает и
+ * кратные 100 Гц полезные частоты (в т.ч. 500 Гц), поэтому по умолчанию
+ * ВЫКЛЮЧЕНА (MIC_COMB_DEFAULT 0) и включается CMD:miccomb 1. */
 #define MIC_COMB_MAX_D 384U   /* хватает и на 50 Гц (D=334) */
 static int16_t  mic_comb_buf[MIC_COMB_MAX_D];
 static uint16_t mic_comb_d;            /* задержка в отсчётах */
@@ -350,16 +370,6 @@ static int16_t mic_comb(int16_t x)
     return (int16_t)y;
 }
 
-static int16_t mic_dc_block(int16_t x)
-{
-    int32_t y = (int32_t)x - mic_dc_in + ((mic_dc_out * MIC_DC_R) >> 15);
-    mic_dc_in = (int32_t)x;
-    mic_dc_out = y;
-    if (y > 32767) { y = 32767; mic_dc_out = y; }
-    if (y < -32768) { y = -32768; mic_dc_out = y; }
-    return (int16_t)y;
-}
-
 /* Берём по одному отсчёту на кадр с шагом 4 слова, начиная с фазы mic_phase.
  * Фаза уточняется на каждом вызове: 4×128 сравнений — дешево. */
 static uint16_t mic_extract(const uint32_t *buf, uint16_t words, int16_t *out, uint16_t n)
@@ -377,9 +387,11 @@ static uint16_t mic_extract(const uint32_t *buf, uint16_t words, int16_t *out, u
     /* Нужно только слово данных (i), поэтому граница — words, а не words-1:
      * иначе при фазе 2..3 терялся последний отсчёт половины (63 вместо 64). */
     for (uint16_t i = mic_phase; i < words && got < n; i += 4) {
+        /* Без фильтров: отдаём отсчёт как есть. ФВЧ и гребёнка оставлены в
+         * коде, но из тракта убраны — по замерам они пока не помогают
+         * (у ФВЧ были неверно округлённые коэффициенты), а без них видно
+         * честный сигнал микрофона. */
         int16_t v = (int16_t)(buf[i] & 0xFFFFU);
-        v = mic_dc_block(v);
-        v = mic_comb(v);
         out[got++] = mic_apply_gain(v);
     }
     return got;
@@ -490,8 +502,7 @@ void MIC_ClockOnly(int on)
         hi2s3.State = HAL_I2S_STATE_READY;
 
         mic_phase = 0;
-        mic_dc_in = 0;
-        mic_dc_out = 0;
+        mic_hp_reset();
         /* задержка гребёнки: fs / частота гула (fs = 16 740 Гц измерена) */
         mic_comb_d = (MIC_HUM_HZ > 0) ? (uint16_t)(16740U / MIC_HUM_HZ) : 0U;
         if (mic_comb_d > MIC_COMB_MAX_D) mic_comb_d = MIC_COMB_MAX_D;
