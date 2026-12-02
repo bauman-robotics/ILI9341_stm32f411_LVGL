@@ -1,0 +1,35 @@
+/**
+ * @file mic_i2s.h
+ * @brief I2S-микрофон на I2S3 + I2S3ext (full-duplex, MCU — мастер).
+ *
+ * Распиновка (STM32F411CE, 48 ног):
+ *   PB3  — I2S3_CK   (BCLK,  такт)      AF6
+ *   PA15 — I2S3_WS   (LRCLK, канал)     AF6
+ *   PB4  — I2S3ext_SD (данные от микрофона, вход) AF6
+ *
+ * Микрофон (INMP441 / ICS-43434) в slave-режиме: такт и канал даёт MCU.
+ * Full-duplex включён потому, что вход физически висит на блоке I2S3ext,
+ * а он работает только вместе с I2S3.
+ */
+#ifndef MIC_I2S_H
+#define MIC_I2S_H
+
+#include <stdint.h>
+
+/* Настроить PLLI2S, GPIO и I2S3 в режиме master TX + ext RX (16 кГц, 16 бит). */
+void MIC_Init(void);
+
+/* Захватить n сэмплов (n <= размер буфера). Возвращает 0 при успехе. */
+int MIC_Capture(uint16_t *buf, uint16_t n);
+
+/* Захватить и напечатать статистику в активный интерфейс: min/max/RMS/ZC.
+ * Это и есть проверка «есть ли сигнал с микрофона». */
+void MIC_Report(void);
+
+/* Переинициализация с другими параметрами (edge: 0/1, bits: 16/24). */
+void MIC_Reinit(int edge, int bits);
+
+/* Уровни на линиях BCLK/WS/SD без осциллографа. */
+void MIC_PinActivity(void);
+
+#endif /* MIC_I2S_H */

@@ -11,6 +11,7 @@
 #include "ui_demo.h"
 #include "touchscreen.h"
 #include "config_store.h"
+#include "mic_i2s.h"
 #include "cmd_bin.h"
 #include "ui_image.h"
 #include "config.h"
@@ -187,6 +188,21 @@ static void handle_cmd(const char *cmd)
         Touchscreen_CalUseDefault();
         static const char ok[] = "[CMD] calreset ok, снова заводская\r\n";
         HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
+        return;
+    }
+    if (strcmp(cmd, "micpins") == 0) {
+        MIC_PinActivity();
+        return;
+    }
+    if (strncmp(cmd, "micpol", 6) == 0) {
+        int edge = 0, bits = 16;
+        sscanf(cmd + 6, "%d %d", &edge, &bits);
+        MIC_Reinit(edge, bits);
+        chat_send("[MIC] переинициализирован");
+        return;
+    }
+    if (strcmp(cmd, "mic") == 0) {
+        MIC_Report();
         return;
     }
     if (strcmp(cmd, "mem") == 0) {

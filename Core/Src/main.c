@@ -41,6 +41,7 @@
 #include "ui_menu.h"
 #include "uart_chat.h"
 #include "ui_image.h"
+#include "mic_i2s.h"
 #include "usb_device.h"
 #include "config.h"
 
@@ -123,6 +124,9 @@ int main(void)
 #if ENABLE_USB_CDC
   /* USB-периферию инициализирует USBD_LL_Init (см. usbd_conf.c) */
   MX_USB_DEVICE_Init();
+#endif
+#if ENABLE_I2S_MIC
+  MIC_Init();   /* audio optional: after USB so CDC is not blocked */
 #endif
 
   // Initialize display

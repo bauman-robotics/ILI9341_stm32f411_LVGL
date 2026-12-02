@@ -109,6 +109,12 @@
  * 0 — код не собирается: экономит 5 КБ RAM (буфер полосы) и меню короче. */
 #ifndef ENABLE_IMAGE_MODE
 #define ENABLE_IMAGE_MODE  1
+
+/* I2S-микрофон на I2S3 + I2S3ext: PB3=BCLK, PA15=WS, PB4=вход.
+ * 0 — код не собирается. Требует PLLI2S, поэтому влияет на тактирование. */
+#ifndef ENABLE_I2S_MIC
+#define ENABLE_I2S_MIC     1
+#endif
 #endif
 
 /* Один пункт меню «Экран хоста» вместо «Большой текст» + «Картинка»:
