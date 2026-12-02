@@ -26,6 +26,7 @@ void ui_show_touch_calib(void);
 void ui_show_calib_menu(void);
 void ui_show_touch_test(void);
 void ui_show_bigtext(void);
+void ui_show_asr(void);   /* распознанный текст: тёмный фон, зелёные буквы */
 void ui_show_colors(void);
 
 /* Общие помощники для экранов в отдельных файлах: очистить экран и добавить

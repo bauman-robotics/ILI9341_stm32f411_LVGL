@@ -23,6 +23,10 @@ int  ui_audio_get_mode(void);
 /* Напечатать статистику отрисовки (CMD:audiotime). */
 void ui_audio_report(void);
 
+/* Период кадров визуализации, мс (CMD:audioperiod). */
+void ui_audio_set_period(int ms);
+int  ui_audio_get_period(void);
+
 #ifdef __cplusplus
 }
 #endif

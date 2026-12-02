@@ -94,6 +94,14 @@ static uint32_t    aud_tick;
  * DWT->CYCCNT считает такты ядра, 96 МГц → 1 мкс = 96 тактов. */
 static uint32_t    aud_cyc_sum, aud_cyc_max, aud_frames;
 static uint32_t    aud_last_ms, aud_per_sum;   /* реальный период кадров */
+static lv_timer_t *aud_timer;
+static uint16_t    aud_period_ms = AUD_PERIOD_MS;
+/* Пока хост забирает поток, рисовать в полную силу нельзя: отрисовка области
+ * 304x194 через SPI съедает главный цикл, и DMA-половины не успевают
+ * забираться. Замерено: 25 кадров/с -> 6 половин/с из 261, 6 кадров/с -> 193.
+ * Поэтому при активном стриме кадры прореживаем. */
+#define AUD_STREAM_DRAW_MS  300
+static uint32_t    aud_draw_ms;
 static uint8_t     aud_dwt_ready;
 
 static uint32_t aud_cyc(void)
@@ -211,6 +219,11 @@ static void aud_timer_cb(lv_timer_t *t)
 {
     (void)t;
     if (aud_line == NULL) return;
+    uint32_t now0 = HAL_GetTick();
+    if (MIC_StreamActive() && (now0 - aud_draw_ms) < AUD_STREAM_DRAW_MS) {
+        return;                       /* хост качает звук — экран не трогаем */
+    }
+    aud_draw_ms = now0;
     uint32_t cyc0 = aud_cyc();
     uint32_t now_ms = HAL_GetTick();
     if (aud_last_ms) { aud_per_sum += now_ms - aud_last_ms; }
@@ -255,6 +268,10 @@ static void aud_timer_cb(lv_timer_t *t)
         aud_draw_wave(0, AUD_H / 2);
         aud_draw_spectrum(AUD_H / 2, AUD_H / 2, 0);
         break;
+    case 4:                            /* визуализация выключена */
+        lv_obj_add_flag(aud_line, LV_OBJ_FLAG_HIDDEN);
+        aud_hide_bars();
+        break;
     default:                           /* 0 — осциллограф */
         aud_hide_bars();
         aud_draw_wave(0, AUD_H);
@@ -264,7 +281,15 @@ static void aud_timer_cb(lv_timer_t *t)
     if ((++aud_tick & 7) == 0) {
         const char *nm = (aud_mode == 1) ? "спектр" :
                          (aud_mode == 2) ? "спектр зерк." :
-                         (aud_mode == 3) ? "осц+спектр" : "осциллограф";
+                         (aud_mode == 3) ? "осц+спектр" :
+                         (aud_mode == 4) ? "без визуализации" : "осциллограф";
+        if (aud_mode == 4) {
+            /* Всё равно обновляем подпись — она дешёвая (маленький объект). */
+            char b0[64];
+            snprintf(b0, sizeof(b0), "без визуализации  пик %ld", (long)peak);
+            if ((++aud_tick & 7) == 0) lv_label_set_text(aud_lvl, b0);
+            return;
+        }
         char b[80];
         snprintf(b, sizeof(b), "%s  пик %ld", nm, (long)peak);
         lv_label_set_text(aud_lvl, b);
@@ -404,7 +429,8 @@ void ui_show_audio(void)
     if (!aud_mode_init) { aud_mode = AUDIO_VIZ_MODE; aud_mode_init = 1; }
     aud_scale = 200;
     aud_tick = 0;
-    ui_register_mode_timer(lv_timer_create(aud_timer_cb, AUD_PERIOD_MS, NULL));
+    aud_timer = lv_timer_create(aud_timer_cb, aud_period_ms, NULL);
+    ui_register_mode_timer(aud_timer);
 }
 
 /* Переключение варианта на ходу: CMD:audioviz 0..3 — чтобы сравнить без
@@ -412,12 +438,24 @@ void ui_show_audio(void)
 void ui_audio_set_mode(int mode)
 {
     if (mode < 0) mode = 0;
-    if (mode > 3) mode = 3;
+    if (mode > 4) mode = 4;
     aud_mode = (uint8_t)mode;
     aud_mode_init = 1;
 }
 
 int ui_audio_get_mode(void) { return aud_mode; }
+
+/* Период кадров на ходу: CMD:audioperiod N (мс). Меньше период — красивее,
+ * но отрисовка съедает главный цикл, и поток микрофона начинает голодать. */
+void ui_audio_set_period(int ms)
+{
+    if (ms < 20) ms = 20;
+    if (ms > 500) ms = 500;
+    aud_period_ms = (uint16_t)ms;
+    if (aud_timer) lv_timer_set_period(aud_timer, ms);
+}
+
+int ui_audio_get_period(void) { return aud_period_ms; }
 
 #else  /* ENABLE_I2S_MIC == 0 */
 
@@ -425,5 +463,7 @@ void ui_show_audio(void) { }
 void ui_audio_report(void) { }
 void ui_audio_set_mode(int mode) { (void)mode; }
 int  ui_audio_get_mode(void) { return 0; }
+void ui_audio_set_period(int ms) { (void)ms; }
+int  ui_audio_get_period(void) { return 0; }
 
 #endif /* ENABLE_I2S_MIC */

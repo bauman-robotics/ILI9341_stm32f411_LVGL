@@ -282,6 +282,11 @@ static void handle_cmd(const char *cmd)
         MIC_Report();
         return;
     }
+    if (strcmp(cmd, "asr") == 0) {
+        ui_show_asr();
+        chat_send("[CMD] ассистент");
+        return;
+    }
     if (strcmp(cmd, "audio") == 0) {
         ui_show_audio();
         chat_send("[CMD] аудио");
@@ -293,6 +298,14 @@ static void handle_cmd(const char *cmd)
     }
     if (strcmp(cmd, "uitime") == 0) {
         ui_perf_report();
+        return;
+    }
+    if (strncmp(cmd, "audioperiod", 11) == 0) {
+        ui_audio_set_period(atoi(cmd + 11));
+        char b[64];
+        int n = snprintf(b, sizeof(b), "[CMD] аудио: период %d мс\r\n",
+                         ui_audio_get_period());
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
         return;
     }
     if (strcmp(cmd, "audiotime") == 0) {

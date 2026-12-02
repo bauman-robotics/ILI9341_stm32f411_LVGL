@@ -490,6 +490,42 @@ void ui_show_bigtext(void)
     lv_obj_add_event_cb(ta, bigtext_exit_cb, LV_EVENT_CLICKED, NULL);
 }
 
+/* Экран «Ассистент»: распознанный текст в стиле аудио — тёмный фон,
+ * зелёные буквы. Текст приходит по UART-строке (chat sink), как в bigtext. */
+void ui_show_asr(void)
+{
+    ui_reset_screen();
+    ui_log("ASR");
+
+    lv_obj_t *scr = lv_screen_active();
+    lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+
+    menu_fonts_init();
+
+    lv_obj_t *title = lv_label_create(scr);
+    lv_label_set_text(title, "АССИСТЕНТ");
+    lv_obj_set_style_text_font(title, &menu_font, 0);       /* 18 px, кириллица */
+    lv_obj_set_style_text_color(title, lv_color_make(0, 255, 102), 0);
+    lv_obj_align(title, LV_ALIGN_TOP_LEFT, 8, 4);
+
+    lv_obj_t *ta = lv_textarea_create(scr);
+    lv_obj_set_pos(ta, 4, 28);
+    lv_obj_set_size(ta, DISPLAY_WIDTH - 8, DISPLAY_HEIGHT - 32);
+    lv_textarea_set_text(ta, "");
+    lv_obj_set_style_text_font(ta, &menu_font_small, 0);    /* 14 px, кириллица */
+    lv_obj_set_style_bg_color(ta, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(ta, lv_color_make(120, 255, 160), 0);
+    lv_obj_set_style_border_color(ta, lv_color_make(24, 60, 28), 0);
+    lv_obj_set_style_border_width(ta, 1, 0);
+    lv_obj_set_style_radius(ta, 4, 0);
+    lv_obj_set_style_pad_all(ta, 6, 0);
+
+    chat_set_sink(ta);                       /* текст с ПК идёт сюда */
+    lv_obj_add_event_cb(ta, bigtext_exit_cb, LV_EVENT_CLICKED, NULL);
+}
+
 void ui_show_colors(void)
 {
     ui_reset_screen();
