@@ -220,10 +220,55 @@ static uint16_t mic_poll_fill(void)
     return got;
 }
 
+
+/* Отобрать n сэмплов ТОЛЬКО левого канала (L/R микрофона на GND).
+ * Опрос начинается в случайной фазе кадра, поэтому смотрим SR.CHSIDE:
+ * 0 = левый слот, 1 = правый. Иначе половина выборки — нули правого канала. */
+static uint16_t mic_poll_left(int16_t *out, uint16_t n)
+{
+    SPI_TypeDef *ext = I2SxEXT(SPI3);
+    uint16_t got = 0;
+    uint32_t guard = 0;
+    int half = 0;          /* 0 — старшая половина слота, 1 — младшая */
+    CLEAR_BIT(ext->CR2, SPI_CR2_RXDMAEN);
+
+    /* Пересинхронизация: ждём перехода на левый слот, чтобы half стартовал
+     * с начала кадра, иначе первый сэмпл может оказаться младшей половиной. */
+    {
+        int prev = -1;
+        while (guard < 200000U) {
+            guard++;
+            if (ext->SR & SPI_SR_RXNE) {
+                int left = ((ext->SR & SPI_SR_CHSIDE) == 0);
+                (void)ext->DR;
+                if (left && prev == 1) break;
+                prev = left;
+            }
+        }
+        guard = 0;
+    }
+
+    while (got < n && guard < 4000000U) {
+        guard++;
+        if (ext->SR & SPI_SR_RXNE) {
+            int left = ((ext->SR & SPI_SR_CHSIDE) == 0);
+            uint32_t w = ext->DR;
+            if (left) {
+                /* 32-битный слот читается за два 16-битных доступа:
+                 * старшая половина — сами данные, младшая — остаток. */
+                if (half == 0) out[got++] = (int16_t)(w & 0xFFFFU);
+                half ^= 1;
+            }
+        }
+    }
+    return got;
+}
+
 void MIC_PollCapture(void)
 {
     if (!mic_ready) { chat_send("[MIC] не готов"); return; }
-    uint16_t got = mic_poll_fill();
+    static int16_t left[256];
+    uint16_t got = mic_poll_left(left, sizeof(left) / sizeof(left[0]));
     if (got == 0) { chat_send("[MIC] DR пуст"); return; }
     int16_t lmin = 32767, lmax = -32768, rmin = 32767, rmax = -32768;
     uint32_t lnz = 0, rnz = 0;
@@ -335,38 +380,31 @@ void MIC_Report(void)
         return;
     }
 
-    /* Приёмный DMA на I2S3ext запросов не получает, поэтому читаем DR опросом:
-     * 32-битными словами, чтобы сэмпл приходил целиком. */
-    uint16_t got = mic_poll_fill();
+    /* Опрос DR с отбором ТОЛЬКО левого канала по SR.CHSIDE:
+     * иначе выборка начинается в случайной фазе кадра и половина — нули. */
+    static int16_t left[256];
+    uint16_t got = mic_poll_left(left, sizeof(left) / sizeof(left[0]));
     if (got == 0) { chat_send("[MIC] DR пуст"); return; }
 
     /* INMP441: 24 бита в 32-битном слоте, L/R=GND → данные в левом канале
      * (чётные слова). Старшие 16 бит — самый громкий разряд. */
-    int16_t lmin = 32767, lmax = -32768, rmin = 32767, rmax = -32768;
-    int64_t lsum2 = 0;
-    int cnt = 0, nz = 0;
+    int16_t vmin = 32767, vmax = -32768;
+    int64_t sum2 = 0;
+    int nz = 0;
     for (uint16_t i = 0; i < got; i++) {
-        /* Приёмник отдаёт полезные 16 бит в младшем полуслове
-         * (INMP441: 24 бита в слоте, старшие биты обрезаны). */
-        int16_t v = (int16_t)(mic_rx32[i] & 0xFFFFU);
-        if (i & 1) {
-            if (v < rmin) rmin = v;
-            if (v > rmax) rmax = v;
-        } else {
-            if (v) nz++;
-            if (v < lmin) lmin = v;
-            if (v > lmax) lmax = v;
-            lsum2 += (int32_t)v * v;
-            cnt++;
-        }
+        int16_t v = left[i];
+        if (v) nz++;
+        if (v < vmin) vmin = v;
+        if (v > vmax) vmax = v;
+        sum2 += (int32_t)v * v;
     }
-    double lrms = cnt ? sqrt((double)lsum2 / cnt) : 0.0;
-    char b[220];
+    double rms = got ? sqrt((double)sum2 / got) : 0.0;
+    char b[200];
     int k = snprintf(b, sizeof(b),
-                     "[MIC] %u сэмплов (левых %d, ненулевых %d) | "
-                     "L=%d..%d rms=%.1f | R=%d..%d | %08lX %08lX\r\n",
-                     (unsigned)got, cnt, nz, lmin, lmax, lrms, rmin, rmax,
-                     (unsigned long)mic_rx32[0], (unsigned long)mic_rx32[1]);
+                     "[MIC] %u сэмплов L (ненулевых %d) | %d..%d rms=%.1f | "
+                     "%d %d %d %d %d %d\r\n",
+                     (unsigned)got, nz, vmin, vmax, rms,
+                     left[0], left[1], left[2], left[3], left[4], left[5]);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
