@@ -17,9 +17,14 @@
 #if ENABLE_I2S_MIC
 
 I2S_HandleTypeDef hi2s3;                 /* I2S поверх SPI3 (см. HAL)          */
+static DMA_HandleTypeDef hdma_i2s_tx;
+static DMA_HandleTypeDef hdma_i2s_rx;
 static uint16_t mic_tx[512];             /* «тишина» для TX-половины           */
-static uint16_t mic_rx[512];
+static uint16_t mic_rx[512];     /* для блокирующего HAL-обмена            */
+static uint32_t mic_rx32[256];   /* сэмплы I2S, по 32 бита (24 данных + нули) */
 static int mic_ready;
+/* Чтение DR приёмника опросом (определение ниже). */
+static uint16_t mic_poll_fill(void);
 /* Метки этапов инициализации: если плата зависла, отладчик покажет, на каком */
 volatile uint32_t mic_stage;
 volatile uint32_t mic_err;      /* код возврата HAL_I2S_Init */
@@ -46,11 +51,49 @@ void HAL_I2S_MspInit(I2S_HandleTypeDef *hi2s)
     gpio.Pin = GPIO_PIN_15;
     HAL_GPIO_Init(GPIOA, &gpio);
 
-    /* PB4 — I2S3ext_SD: вход от микрофона, подтяжка вниз,
-     * чтобы при отключённом микрофоне читались нули, а не шум. */
+    /* DMA: SPI3_TX = DMA1 Stream5 Ch0, SPI3_RX (в т.ч. ext) = DMA1 Stream0 Ch0.
+     * DMA1 у нас свободен — дисплей использует DMA2 Stream3. Оба потока
+     * в циклическом режиме: такт идёт непрерывно без участия CPU. */
+    __HAL_RCC_DMA1_CLK_ENABLE();
+
+    hdma_i2s_tx.Instance = DMA1_Stream5;
+    hdma_i2s_tx.Init.Channel = DMA_CHANNEL_0;
+    hdma_i2s_tx.Init.Direction = DMA_MEMORY_TO_PERIPH;
+    hdma_i2s_tx.Init.PeriphInc = DMA_PINC_DISABLE;
+    hdma_i2s_tx.Init.MemInc = DMA_MINC_ENABLE;
+    hdma_i2s_tx.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
+    hdma_i2s_tx.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
+    hdma_i2s_tx.Init.Mode = DMA_CIRCULAR;
+    hdma_i2s_tx.Init.Priority = DMA_PRIORITY_MEDIUM;
+    hdma_i2s_tx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
+    HAL_DMA_Init(&hdma_i2s_tx);
+
+    hdma_i2s_rx.Instance = DMA1_Stream0;
+    hdma_i2s_rx.Init.Channel = DMA_CHANNEL_0;
+    hdma_i2s_rx.Init.Direction = DMA_PERIPH_TO_MEMORY;
+    hdma_i2s_rx.Init.PeriphInc = DMA_PINC_DISABLE;
+    hdma_i2s_rx.Init.MemInc = DMA_MINC_ENABLE;
+    hdma_i2s_rx.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
+    hdma_i2s_rx.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
+    hdma_i2s_rx.Init.Mode = DMA_CIRCULAR;
+    hdma_i2s_rx.Init.Priority = DMA_PRIORITY_HIGH;
+    hdma_i2s_rx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
+    HAL_DMA_Init(&hdma_i2s_rx);
+
+    HAL_NVIC_SetPriority(DMA1_Stream5_IRQn, 6, 0);   /* ниже дисплея и UART */
+    HAL_NVIC_EnableIRQ(DMA1_Stream5_IRQn);
+    HAL_NVIC_SetPriority(DMA1_Stream0_IRQn, 6, 0);
+    HAL_NVIC_EnableIRQ(DMA1_Stream0_IRQn);
+
+    /* PB4 — I2S3ext_SD: вход от микрофона.
+     * ВНИМАНИЕ: по таблице alternate function у PB4 это AF7, а не AF6!
+     *   AF6 = SPI3_MISO, AF7 = I2S3ext_SD.
+     * С AF6 линия видна осциллографом, но приёмник I2S её не видит — DR пуст.
+     * Подтяжка вниз, чтобы при отключённом микрофоне читались нули, а не шум. */
     gpio.Pin = GPIO_PIN_4;
     gpio.Mode = GPIO_MODE_AF_PP;
     gpio.Pull = GPIO_PULLDOWN;
+    gpio.Alternate = GPIO_AF7_SPI3;
     HAL_GPIO_Init(GPIOB, &gpio);
 }
 
@@ -84,7 +127,9 @@ void MIC_Reinit(int edge, int bits)
     mic_ready = 0;
     HAL_I2S_DeInit(&hi2s3);
     hi2s3.Init.CPOL = edge ? I2S_CPOL_HIGH : I2S_CPOL_LOW;
-    hi2s3.Init.DataFormat = (bits == 24) ? I2S_DATAFORMAT_24B : I2S_DATAFORMAT_16B;
+    if (bits == 32) hi2s3.Init.DataFormat = I2S_DATAFORMAT_32B;
+    else if (bits == 24) hi2s3.Init.DataFormat = I2S_DATAFORMAT_24B;
+    else hi2s3.Init.DataFormat = I2S_DATAFORMAT_16B;
     MIC_Init();
 }
 
@@ -99,7 +144,7 @@ void MIC_Init(void)
     hi2s3.Instance = SPI3;
     hi2s3.Init.Mode = I2S_MODE_MASTER_TX;
     hi2s3.Init.Standard = I2S_STANDARD_PHILLIPS;
-    hi2s3.Init.DataFormat = I2S_DATAFORMAT_16B;
+    hi2s3.Init.DataFormat = I2S_DATAFORMAT_32B;   /* INMP441: 24 бита в 32-битном слоте */
     hi2s3.Init.MCLKOutput = I2S_MCLKOUTPUT_DISABLE;
     /* HAL для I2S3 на F411 не умеет считать частоту: HAL_RCCEx_GetPeriphCLKFreq
      * возвращает 0, и инициализация падает с HAL_I2S_ERROR_PRESCALER.
@@ -124,8 +169,18 @@ void MIC_Init(void)
      *   fs = I2SxCLK / (32 × (2·I2SDIV + ODD))
      *   16000 = 38.4e6 / (32 × 75)  →  2·I2SDIV + ODD = 75  →  I2SDIV=37, ODD=1 */
     __HAL_I2S_DISABLE(&hi2s3);
-    SPI3->I2SPR = (37U & 0xFFU) | (1U << 8U);   /* ODD = 1, MCLK выключен */
+    /* Подобрано замером на этой плате: реальная частота ядра I2S оказалась
+     * 15 МГц (а не 38.4, как по расчёту PLLI2S), поэтому для BCLK≈500 кГц
+     * нужен делитель 15. Формула: BCLK = I2SxCLK / (2*I2SDIV + ODD). */
+    /* Делитель зависит от длины кадра:
+     *   16-битный слот (кадр 32 бита): BCLK = 500 кГц → fs ≈ 15.6 кГц, DIV=15
+     *   32-битный слот (кадр 64 бита): BCLK надо 1.024 МГц → DIV=7 (≈1.07 МГц)
+     * INMP441 отдаёт данные в 32-битном слоте, поэтому по умолчанию ставим его. */
+    SPI3->I2SPR = (hi2s3.Init.DataFormat == I2S_DATAFORMAT_16B) ? 15U : 7U;
     __HAL_I2S_ENABLE(&hi2s3);
+
+    hi2s3.hdmatx = &hdma_i2s_tx;
+    hi2s3.hdmarx = &hdma_i2s_rx;
 
     memset(mic_tx, 0, sizeof(mic_tx));
     mic_ready = 1;
@@ -147,94 +202,172 @@ int MIC_Capture(uint16_t *buf, uint16_t n)
     return 0;
 }
 
-void MIC_Report(void)
+
+/* ---------- опрос DR приёмного блока ----------
+ * Приёмный DMA на I2S3ext запросов не получает (RXNE есть, NDTR стоит),
+ * поэтому читаем DR вручную. 32-битный доступ: сэмпл приходит целиком. */
+static uint16_t mic_poll_fill(void)
 {
-    if (!mic_ready) {
-        char b[240];
-        uint32_t i2sclk = HAL_RCCEx_GetPeriphCLKFreq(RCC_PERIPHCLK_I2S);
-        uint32_t src = (uint32_t)__HAL_RCC_GET_I2S_SOURCE();
-        int k = snprintf(b, sizeof(b),
-                         "[MIC] не готов: stage=%lu err=%lu hwerr=0x%08lX "
-                         "i2sclk=%lu src=%lu HSE=%lu PLLCFGR=0x%08lX "
-                         "PLLI2SCFGR=0x%08lX DCKCFGR=0x%08lX\r\n",
-                         (unsigned long)mic_stage, (unsigned long)mic_err,
-                         (unsigned long)mic_hwerr,
-                         (unsigned long)i2sclk, (unsigned long)src,
-                         (unsigned long)HSE_VALUE,
-                         (unsigned long)RCC->PLLCFGR,
-                         (unsigned long)RCC->PLLI2SCFGR,
-                         (unsigned long)RCC->DCKCFGR);
-        if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
-        return;
+    SPI_TypeDef *ext = I2SxEXT(SPI3);
+    uint16_t n = sizeof(mic_rx32) / sizeof(mic_rx32[0]);
+    uint16_t got = 0;
+    uint32_t guard = 0;
+    CLEAR_BIT(ext->CR2, SPI_CR2_RXDMAEN);
+    while (got < n && guard < 2000000U) {
+        guard++;
+        if (ext->SR & SPI_SR_RXNE) mic_rx32[got++] = ext->DR;
     }
+    return got;
+}
 
-    uint16_t n = sizeof(mic_rx) / sizeof(mic_rx[0]);
-    int rc = MIC_Capture(mic_rx, n);
-    if (rc != 0) {
-        char b[64];
-        int k = snprintf(b, sizeof(b), "[MIC] ошибка захвата %d\r\n", rc);
-        if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
-        return;
-    }
-
-    /* INMP441 отдаёт 24 бита в 32-битном слоте, старшие 16 бит в нашем слоте.
-     * Считаем по «сырым» значениям: важно понять, есть ли вообще модуляция. */
-    int16_t vmin = 32767, vmax = -32768;
-    int64_t sum2 = 0;
-    int zc = 0;
-    int16_t prev = (int16_t)mic_rx[0];
-    for (uint16_t i = 0; i < n; i++) {
-        int16_t v = (int16_t)mic_rx[i];
-        if (v < vmin) vmin = v;
-        if (v > vmax) vmax = v;
-        sum2 += (int32_t)v * v;
-        if ((v >= 0) != (prev >= 0)) zc++;
-        prev = v;
-    }
-    double rms = sqrt((double)sum2 / n);
-
-    /* Раздельно по каналам: микрофон отдаёт данные только в свой слот
-     * (L/R=GND → левый), второй канал будет нулевым. */
+void MIC_PollCapture(void)
+{
+    if (!mic_ready) { chat_send("[MIC] не готов"); return; }
+    uint16_t got = mic_poll_fill();
+    if (got == 0) { chat_send("[MIC] DR пуст"); return; }
     int16_t lmin = 32767, lmax = -32768, rmin = 32767, rmax = -32768;
-    for (uint16_t i = 0; i + 1 < n; i += 2) {
-        int16_t l = (int16_t)mic_rx[i], r = (int16_t)mic_rx[i + 1];
-        if (l < lmin) lmin = l;
-        if (l > lmax) lmax = l;
-        if (r < rmin) rmin = r;
-        if (r > rmax) rmax = r;
+    uint32_t lnz = 0, rnz = 0;
+    for (uint16_t i = 0; i < got; i++) {
+        int16_t v = (int16_t)(mic_rx32[i] >> 16);
+        if (i & 1) { if (v) rnz++; if (v < rmin) rmin = v; if (v > rmax) rmax = v; }
+        else       { if (v) lnz++; if (v < lmin) lmin = v; if (v > lmax) lmax = v; }
     }
-    char b[240];
+    char b[220];
     int k = snprintf(b, sizeof(b),
-                     "[MIC] n=%u rms=%.1f zc=%d | L=%d..%d R=%d..%d | "
-                     "сырые: %04X %04X %04X %04X %04X %04X\r\n",
-                     (unsigned)n, rms, zc, lmin, lmax, rmin, rmax,
-                     mic_rx[0], mic_rx[1], mic_rx[2], mic_rx[3],
-                     mic_rx[4], mic_rx[5]);
+                     "[MIC] poll %u: левый %d..%d (%lu ненул), правый %d..%d (%lu) | %08lX %08lX\r\n",
+                     (unsigned)got, lmin, lmax, (unsigned long)lnz, rmin, rmax,
+                     (unsigned long)rnz, (unsigned long)mic_rx32[0],
+                     (unsigned long)mic_rx32[1]);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
+/* ---------- непрерывный такт ----------
+ * CK/WS у мастера идут только во время обмена, поэтому держим обмен
+ * циклическим DMA: такт не останавливается, CPU свободен. */
+static volatile int mic_run;
 
-/* Проверка линий без осциллографа: считаем, сколько раз менялись уровни
- * BCLK (PB3), WS (PA15) и сколько раз линия данных (PB4) была высокой.
- * Пины остаются в AF — входной регистр всё равно показывает уровень на ноге. */
+void MIC_ClockOnly(int on)
+{
+    if (!mic_ready) { chat_send("[MIC] не готов"); return; }
+    if (on) {
+        HAL_StatusTypeDef st = HAL_I2SEx_TransmitReceive_DMA(&hi2s3, mic_tx, mic_rx,
+                                                             sizeof(mic_rx) / sizeof(mic_rx[0]));
+        if (st == HAL_OK) {
+            __HAL_I2SEXT_ENABLE(&hi2s3);   /* HAL не включает приёмный блок */
+            chat_send("[MIC] такт идёт: BCLK≈1.07 МГц, WS≈16.7 кГц. Стоп: CMD:micstop");
+        } else {
+            chat_send("[MIC] DMA не запустился");
+        }
+    } else {
+        HAL_I2S_DMAStop(&hi2s3);
+        __HAL_I2SEXT_DISABLE(&hi2s3);
+        chat_send("[MIC] такт выключен");
+    }
+}
+
+void MIC_Run(int on) { mic_run = on ? 1 : 0; MIC_ClockOnly(on); }
+int  MIC_RunActive(void) { return mic_run && mic_ready; }
+void MIC_RunStep(void) { }
+
+/* Прямая установка делителя I2SPR (калибровка частоты). */
+void MIC_SetDiv(uint32_t div, uint32_t odd)
+{
+    if (!mic_ready) return;
+    int was = mic_run;
+    MIC_ClockOnly(0);
+    SPI3->I2SPR = (div & 0xFFU) | ((odd & 1U) << 8U);
+    if (was) MIC_ClockOnly(1);
+    char b[128];
+    int k = snprintf(b, sizeof(b), "[MIC] I2SPR=0x%08lX (DIV=%lu ODD=%lu)\r\n",
+                     (unsigned long)SPI3->I2SPR, (unsigned long)(div & 0xFF),
+                     (unsigned long)(odd & 1));
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
+/* Частоты на ногах самой платой: считаем переходы за 100 мс. */
+void MIC_MeasureFreq(void)
+{
+    uint32_t t0 = HAL_GetTick(), bclk = 0, ws = 0;
+    uint32_t pb = GPIOB->IDR & GPIO_PIN_3, pa = GPIOA->IDR & GPIO_PIN_15;
+    while ((HAL_GetTick() - t0) < 100U) {
+        uint32_t b = GPIOB->IDR & GPIO_PIN_3, a = GPIOA->IDR & GPIO_PIN_15;
+        if (b != pb) { bclk++; pb = b; }
+        if (a != pa) { ws++; pa = a; }
+    }
+    char b[200];
+    int k = snprintf(b, sizeof(b),
+                     "[MIC] BCLK≈%lu Гц, WS≈%lu Гц | I2SPR=0x%08lX\r\n",
+                     (unsigned long)(bclk * 5U), (unsigned long)(ws * 5U),
+                     (unsigned long)SPI3->I2SPR);
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
+/* Уровни на линиях без осциллографа. */
 void MIC_PinActivity(void)
 {
-    uint32_t bclk = 0, ws = 0, sd_high = 0;
-    uint32_t prev_b = GPIOB->IDR & GPIO_PIN_3;
-    uint32_t prev_a = GPIOA->IDR & GPIO_PIN_15;
+    uint32_t bclk = 0, ws = 0, sd = 0;
+    uint32_t pb = GPIOB->IDR & GPIO_PIN_3, pa = GPIOA->IDR & GPIO_PIN_15;
     for (uint32_t i = 0; i < 200000U; i++) {
-        uint32_t b = GPIOB->IDR;
-        uint32_t a = GPIOA->IDR;
-        if ((b & GPIO_PIN_3) != prev_b) { bclk++; prev_b = b & GPIO_PIN_3; }
-        if ((a & GPIO_PIN_15) != prev_a) { ws++; prev_a = a & GPIO_PIN_15; }
-        if (b & GPIO_PIN_4) sd_high++;
+        uint32_t b = GPIOB->IDR, a = GPIOA->IDR;
+        if ((b & GPIO_PIN_3) != pb) { bclk++; pb = b & GPIO_PIN_3; }
+        if ((a & GPIO_PIN_15) != pa) { ws++; pa = a & GPIO_PIN_15; }
+        if (b & GPIO_PIN_4) sd++;
     }
-    char buf[160];
+    char buf[180];
     int k = snprintf(buf, sizeof(buf),
-                     "[MIC] линии: BCLK(PB3) смен=%lu, WS(PA15) смен=%lu, "
-                     "SD(PB4) высоких=%lu из 200000\r\n",
-                     (unsigned long)bclk, (unsigned long)ws, (unsigned long)sd_high);
+                     "[MIC] BCLK=%lu смен, WS=%lu, SD(PB4) высоких=%lu из 200000\r\n",
+                     (unsigned long)bclk, (unsigned long)ws, (unsigned long)sd);
     if (k > 0) chat_send_raw((const uint8_t *)buf, (uint32_t)k);
+}
+
+void DMA1_Stream5_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_i2s_tx); }
+void DMA1_Stream0_IRQHandler(void) { HAL_DMA_IRQHandler(&hdma_i2s_rx); }
+
+void MIC_Report(void)
+{
+    if (!mic_ready) {
+        char b[160];
+        int k = snprintf(b, sizeof(b),
+                         "[MIC] не готов: stage=%lu err=%lu hwerr=0x%08lX\r\n",
+                         (unsigned long)mic_stage, (unsigned long)mic_err,
+                         (unsigned long)mic_hwerr);
+        if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+        return;
+    }
+
+    /* Приёмный DMA на I2S3ext запросов не получает, поэтому читаем DR опросом:
+     * 32-битными словами, чтобы сэмпл приходил целиком. */
+    uint16_t got = mic_poll_fill();
+    if (got == 0) { chat_send("[MIC] DR пуст"); return; }
+
+    /* INMP441: 24 бита в 32-битном слоте, L/R=GND → данные в левом канале
+     * (чётные слова). Старшие 16 бит — самый громкий разряд. */
+    int16_t lmin = 32767, lmax = -32768, rmin = 32767, rmax = -32768;
+    int64_t lsum2 = 0;
+    int cnt = 0, nz = 0;
+    for (uint16_t i = 0; i < got; i++) {
+        /* Приёмник отдаёт полезные 16 бит в младшем полуслове
+         * (INMP441: 24 бита в слоте, старшие биты обрезаны). */
+        int16_t v = (int16_t)(mic_rx32[i] & 0xFFFFU);
+        if (i & 1) {
+            if (v < rmin) rmin = v;
+            if (v > rmax) rmax = v;
+        } else {
+            if (v) nz++;
+            if (v < lmin) lmin = v;
+            if (v > lmax) lmax = v;
+            lsum2 += (int32_t)v * v;
+            cnt++;
+        }
+    }
+    double lrms = cnt ? sqrt((double)lsum2 / cnt) : 0.0;
+    char b[220];
+    int k = snprintf(b, sizeof(b),
+                     "[MIC] %u сэмплов (левых %d, ненулевых %d) | "
+                     "L=%d..%d rms=%.1f | R=%d..%d | %08lX %08lX\r\n",
+                     (unsigned)got, cnt, nz, lmin, lmax, lrms, rmin, rmax,
+                     (unsigned long)mic_rx32[0], (unsigned long)mic_rx32[1]);
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
 #else  /* ENABLE_I2S_MIC == 0 */
@@ -243,5 +376,11 @@ void MIC_Init(void) { }
 int  MIC_Capture(uint16_t *buf, uint16_t n) { (void)buf; (void)n; return -1; }
 void MIC_Report(void) { }
 void MIC_PinActivity(void) { }
+void MIC_Run(int on) { (void)on; }
+int  MIC_RunActive(void) { return 0; }
+void MIC_RunStep(void) { }
+void MIC_MeasureFreq(void) { }
+void MIC_SetDiv(uint32_t div, uint32_t odd) { (void)div; (void)odd; }
+void MIC_PollCapture(void) { }
 
 #endif /* ENABLE_I2S_MIC */

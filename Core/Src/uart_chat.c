@@ -190,6 +190,28 @@ static void handle_cmd(const char *cmd)
         HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
         return;
     }
+    if (strcmp(cmd, "micrun") == 0) {
+        MIC_Run(1);
+        return;
+    }
+    if (strcmp(cmd, "micstop") == 0) {
+        MIC_Run(0);
+        return;
+    }
+    if (strncmp(cmd, "micdiv", 6) == 0) {
+        int div = 75, odd = 0;
+        sscanf(cmd + 6, "%d %d", &div, &odd);
+        MIC_SetDiv((uint32_t)div, (uint32_t)odd);
+        return;
+    }
+    if (strcmp(cmd, "micpoll") == 0) {
+        MIC_PollCapture();
+        return;
+    }
+    if (strcmp(cmd, "micfreq") == 0) {
+        MIC_MeasureFreq();
+        return;
+    }
     if (strcmp(cmd, "micpins") == 0) {
         MIC_PinActivity();
         return;

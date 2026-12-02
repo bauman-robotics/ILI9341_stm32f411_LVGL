@@ -181,6 +181,9 @@ HAL_UART_Transmit(&huart1, (uint8_t*)uart_buf_1, strlen(uart_buf_1), 10);
   {
     /* Handle LVGL tasks */
     chat_poll();   /* принятый по UART текст -> в поле ввода */
+#if ENABLE_I2S_MIC
+    if (MIC_RunActive()) MIC_RunStep();
+#endif
     /* Пока идёт вывод картинки, LVGL не трогаем: любая его перерисовка
      * закрасит полосы, которые пишутся прямо в панель. */
     if (!ui_image_active()) lv_timer_handler();

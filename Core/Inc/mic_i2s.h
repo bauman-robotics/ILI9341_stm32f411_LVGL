@@ -32,4 +32,21 @@ void MIC_Reinit(int edge, int bits);
 /* Уровни на линиях BCLK/WS/SD без осциллографа. */
 void MIC_PinActivity(void);
 
+/* Непрерывная генерация такта: on=1 включает (для осциллографа), 0 — стоп. */
+void MIC_Run(int on);
+int  MIC_RunActive(void);
+void MIC_RunStep(void);
+
+/* Измерение BCLK/WS самой платой (счёт переходов за 100 мс). */
+void MIC_MeasureFreq(void);
+
+/* Такт BCLK/WS без обмена (для осциллографа). */
+void MIC_ClockOnly(int on);
+
+/* Установить делитель I2SPR напрямую (калибровка частоты). */
+void MIC_SetDiv(uint32_t div, uint32_t odd);
+
+/* Чтение сэмплов прямо из DR приёмного блока (без DMA RX). */
+void MIC_PollCapture(void);
+
 #endif /* MIC_I2S_H */
