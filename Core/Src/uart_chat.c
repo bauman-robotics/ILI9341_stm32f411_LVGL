@@ -189,6 +189,21 @@ static void handle_cmd(const char *cmd)
         HAL_UART_Transmit(&huart1, (uint8_t *)ok, sizeof(ok) - 1, 50);
         return;
     }
+    if (strcmp(cmd, "mem") == 0) {
+        lv_mem_monitor_t m;
+        lv_mem_monitor(&m);
+        char b[160];
+        int n = snprintf(b, sizeof(b),
+                         "[MEM] total=%lu free=%lu biggest=%lu used=%lu%% frag=%lu%% "
+                         "max_used=%lu free_blocks=%lu\r\n",
+                         (unsigned long)m.total_size, (unsigned long)m.free_size,
+                         (unsigned long)m.free_biggest_size, (unsigned long)m.used_pct,
+                         (unsigned long)m.frag_pct, (unsigned long)m.max_used,
+                         (unsigned long)m.free_cnt);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+        return;
+    }
+
     /* --- картинка: текстовые обёртки (hex, медленно; основной путь — COBS) --- */
     if (strncmp(cmd, "fillcolor", 9) == 0) {
         int v = 0;
