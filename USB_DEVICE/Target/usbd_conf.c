@@ -27,7 +27,10 @@ volatile uint32_t usb_ev_reset, usb_ev_setup, usb_ev_sof, usb_ev_out, usb_ev_in;
 /* --------------------------------------------------------------------------
  * Память для стека USB: свой статический пул, без malloc из libc.
  * ------------------------------------------------------------------------ */
-#define USBD_STATIC_POOL_SIZE 4096U
+/* Пул под аллокации USB-стека. Классу CDC нужно ~48 Б (USBD_CDC_HandleTypeDef),
+ * поэтому 1 КБ — запас в двадцать раз. Было 4 КБ: держали на всякий случай,
+ * но каждый килобайт в F411 на счету. */
+#define USBD_STATIC_POOL_SIZE 1024U
 static uint8_t usbd_static_pool[USBD_STATIC_POOL_SIZE] __attribute__((aligned(8)));
 static uint32_t usbd_static_used;
 
