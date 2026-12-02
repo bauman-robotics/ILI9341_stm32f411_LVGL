@@ -49,4 +49,7 @@ void MIC_SetDiv(uint32_t div, uint32_t odd);
 /* Чтение сэмплов прямо из DR приёмного блока (без DMA RX). */
 void MIC_PollCapture(void);
 
+/* Выбрать половину 32-битного слота: 0 — старшая, 1 — младшая. */
+void MIC_SetHalf(int h);
+
 #endif /* MIC_I2S_H */

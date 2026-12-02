@@ -204,6 +204,10 @@ static void handle_cmd(const char *cmd)
         MIC_SetDiv((uint32_t)div, (uint32_t)odd);
         return;
     }
+    if (strncmp(cmd, "michalf", 7) == 0) {
+        MIC_SetHalf(atoi(cmd + 7));
+        return;
+    }
     if (strcmp(cmd, "micpoll") == 0) {
         MIC_PollCapture();
         return;

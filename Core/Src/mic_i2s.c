@@ -20,6 +20,8 @@ I2S_HandleTypeDef hi2s3;                 /* I2S поверх SPI3 (см. HAL)   
 static DMA_HandleTypeDef hdma_i2s_tx;
 static DMA_HandleTypeDef hdma_i2s_rx;
 static uint16_t mic_tx[512];             /* «тишина» для TX-половины           */
+static int mic_use_half;
+static uint16_t last_hi;   /* старшая половина текущего слота */   /* 0 — старшая половина 32-битного слота, 1 — младшая */
 static uint16_t mic_rx[512];     /* для блокирующего HAL-обмена            */
 static uint32_t mic_rx32[256];   /* сэмплы I2S, по 32 бита (24 данных + нули) */
 static int mic_ready;
@@ -229,7 +231,8 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
     SPI_TypeDef *ext = I2SxEXT(SPI3);
     uint16_t got = 0;
     uint32_t guard = 0;
-    int half = 0;          /* 0 — старшая половина слота, 1 — младшая */
+    static int half = 0;   /* 0 — старшая половина слота, 1 — младшая */
+    half = 0;
     CLEAR_BIT(ext->CR2, SPI_CR2_RXDMAEN);
 
     /* Пересинхронизация: ждём перехода на левый слот, чтобы half стартовал
@@ -254,14 +257,41 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
             int left = ((ext->SR & SPI_SR_CHSIDE) == 0);
             uint32_t w = ext->DR;
             if (left) {
-                /* 32-битный слот читается за два 16-битных доступа:
-                 * старшая половина — сами данные, младшая — остаток. */
-                if (half == 0) out[got++] = (int16_t)(w & 0xFFFFU);
+                /* Слот приходит двумя 16-битными доступами: старшая половина
+                 * и младшая. Склеиваем в 24-битное значение, как в рабочем
+                 * проекте (int32 → >>8 → усиление → >>8). */
+                if (mic_use_half == 0) {
+                    /* собираем только старшую половину (режим отладки) */
+                    out[got++] = (int16_t)(w & 0xFFFFU);
+                } else {
+                    if (half == 0) {
+                        last_hi = (uint16_t)(w & 0xFFFFU);
+                    } else if (got < n) {
+                        int32_t v24 = ((int32_t)last_hi << 8) |
+                                      ((int32_t)(w & 0xFFFFU) >> 8);
+                        if (v24 & 0x00800000) v24 -= 0x01000000;   /* знак */
+                        /* усиление ×32 как GAIN_SHIFT=5, с насыщением */
+                        int32_t a = v24 * 32;
+                        if (a > 8388607) a = 8388607;
+                        if (a < -8388608) a = -8388608;
+                        out[got++] = (int16_t)(a >> 8);
+                    }
+                }
                 half ^= 1;
             }
         }
     }
     return got;
+}
+
+
+/* Выбрать, какую половину 32-битного слота читать: 0 — старшую, 1 — младшую. */
+void MIC_SetHalf(int h)
+{
+    mic_use_half = h & 1;
+    char b[96];
+    int k = snprintf(b, sizeof(b), "[MIC] половина слота: %d\r\n", mic_use_half);
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
 void MIC_PollCapture(void)
@@ -408,12 +438,14 @@ void MIC_Report(void)
         sum2 += (int64_t)(d * d);
     }
     double ac_rms = got ? sqrt((double)sum2 / got) : 0.0;
-    char b[210];
+    char b[230];
     int k = snprintf(b, sizeof(b),
-                     "[MIC] n=%u | размах=%d | смещение=%.0f | AC rms=%.1f | "
-                     "%d %d %d %d %d %d\r\n",
+                     "[MIC] n=%u | размах=%d | смещение=%.0f | AC rms=%.1f\r\n"
+                     "[MIC] HEX: %04X %04X %04X %04X %04X %04X %04X %04X\r\n",
                      (unsigned)got, (int)vmax - (int)vmin, mean, ac_rms,
-                     left[0], left[1], left[2], left[3], left[4], left[5]);
+                     (uint16_t)left[0], (uint16_t)left[1], (uint16_t)left[2],
+                     (uint16_t)left[3], (uint16_t)left[4], (uint16_t)left[5],
+                     (uint16_t)left[6], (uint16_t)left[7]);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
@@ -429,5 +461,6 @@ void MIC_RunStep(void) { }
 void MIC_MeasureFreq(void) { }
 void MIC_SetDiv(uint32_t div, uint32_t odd) { (void)div; (void)odd; }
 void MIC_PollCapture(void) { }
+void MIC_SetHalf(int h) { (void)h; }
 
 #endif /* ENABLE_I2S_MIC */
