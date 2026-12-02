@@ -26,7 +26,7 @@ static int mic_gain_shift = 0;   /* цифровое усиление: 0..6 (x1.
 static uint16_t last_hi;   /* старшая половина текущего слота */   /* 0 — старшая половина 32-битного слота, 1 — младшая */
 static uint16_t mic_rx[512];     /* для блокирующего HAL-обмена            */
 static uint32_t mic_rx32[256];
-static uint16_t mic_dma[512];     /* циклический DMA приёма (режим PB5) */   /* сэмплы I2S, по 32 бита (24 данных + нули) */
+static uint32_t mic_dma[256];     /* циклический DMA: по слову на слот (32 бита) */   /* сэмплы I2S, по 32 бита (24 данных + нули) */
 static int mic_ready;
 /* Чтение DR приёмника опросом (определение ниже). */
 static uint16_t mic_poll_fill(void);
@@ -79,8 +79,10 @@ void HAL_I2S_MspInit(I2S_HandleTypeDef *hi2s)
     hdma_i2s_rx.Init.Direction = DMA_PERIPH_TO_MEMORY;
     hdma_i2s_rx.Init.PeriphInc = DMA_PINC_DISABLE;
     hdma_i2s_rx.Init.MemInc = DMA_MINC_ENABLE;
-    hdma_i2s_rx.Init.PeriphDataAlignment = DMA_PDATAALIGN_HALFWORD;
-    hdma_i2s_rx.Init.MemDataAlignment = DMA_MDATAALIGN_HALFWORD;
+    /* Формат слота 32 бита — значит и передача словами, иначе в буфер
+     * попадают обрывки слов (0xFFFF8000) вместо отсчётов. */
+    hdma_i2s_rx.Init.PeriphDataAlignment = DMA_PDATAALIGN_WORD;
+    hdma_i2s_rx.Init.MemDataAlignment = DMA_MDATAALIGN_WORD;
     hdma_i2s_rx.Init.Mode = DMA_CIRCULAR;
     hdma_i2s_rx.Init.Priority = DMA_PRIORITY_HIGH;
     hdma_i2s_rx.Init.FIFOMode = DMA_FIFOMODE_DISABLE;
@@ -164,14 +166,9 @@ void MIC_Init(void)
     hi2s3.Init.Mode = I2S_MODE_MASTER_TX;   /* полный дуплекс через ext */
 #endif
     hi2s3.Init.Standard = I2S_STANDARD_PHILLIPS;
-#if MIC_USE_SD_PB5
-    /* 16-битный слот: в буфере DMA ровно по одному полуслову на слот,
-     * кадр = 2 полуслова (левый, правый). Так проще всего и без сюрпризов;
-     * INMP441 отдаёт старшие 16 бит своих 24. */
-    hi2s3.Init.DataFormat = I2S_DATAFORMAT_16B;
-#else
-    hi2s3.Init.DataFormat = I2S_DATAFORMAT_32B;   /* полный дуплекс через ext */
-#endif
+    /* 32-битный слот: INMP441 отдаёт 24 бита именно в такое окно.
+     * В буфере DMA — одно слово на слот, кадр = два слова. */
+    hi2s3.Init.DataFormat = I2S_DATAFORMAT_32B;
     hi2s3.Init.MCLKOutput = I2S_MCLKOUTPUT_DISABLE;
     /* HAL для I2S3 на F411 не умеет считать частоту: HAL_RCCEx_GetPeriphCLKFreq
      * возвращает 0, и инициализация падает с HAL_I2S_ERROR_PRESCALER.
@@ -266,12 +263,15 @@ static uint16_t mic_poll_left(int16_t *out, uint16_t n)
      * Микрофон с L/R на GND отдаёт данные в ЛЕВЫЙ канал, значит нужен
      * L_msb — каждый четвёртый полуслово. Иначе частота выборки выходит
      * вчетверо выше и тон «уезжает» (500 Гц выглядит как 2000 Гц). */
-    /* 16-битный слот: кадр = [левый][правый]. Микрофон с L/R на GND
-     * отдаёт данные в левый канал — берём каждый второй отсчёт. */
+    /* 32-битный слот = одно слово. Кадр = [левый][правый], микрофон с L/R
+     * на GND отдаёт данные в левый канал, поэтому берём каждое второе слово,
+     * а из него — младшие 16 бит (там реально лежит сигнал). */
     uint16_t avail = (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]) / 2U);
     if (n > avail) n = avail;
-    for (uint16_t i = 0; i < n; i++)
-        out[i] = mic_apply_gain((int16_t)mic_dma[(uint32_t)i * 2U]);
+    for (uint16_t i = 0; i < n; i++) {
+        uint32_t w = mic_dma[(uint32_t)i * 2U];
+        out[i] = mic_apply_gain((int16_t)(w & 0xFFFFU));
+    }
     return n;
 #else
     SPI_TypeDef *ext = I2SxEXT(SPI3);
@@ -360,8 +360,8 @@ void MIC_ClockOnly(int on)
     if (on) {
 #if MIC_USE_SD_PB5
         /* Мастер-приём: циклический DMA, отсчёты не теряются */
-        if (HAL_I2S_Receive_DMA(&hi2s3, mic_dma,
-                                sizeof(mic_dma) / sizeof(mic_dma[0])) == HAL_OK) {
+        if (HAL_I2S_Receive_DMA(&hi2s3, (uint16_t *)mic_dma,
+                                (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]))) == HAL_OK) {
             chat_send("[MIC] приём по DMA идёт: BCLK≈1.07 МГц, WS≈16.7 кГц. "
                       "Стоп: CMD:micstop");
         } else {
@@ -605,8 +605,8 @@ void MIC_DumpDma(uint32_t count)
     char buf[120];
     int n = 0;
     for (uint32_t i = 0; i < count; i++) {
-        n += snprintf(buf + n, sizeof(buf) - n, "%04X ", (unsigned)mic_dma[i]);
-        if (n > 90 || i + 1 == count) {
+        n += snprintf(buf + n, sizeof(buf) - n, "%08lX ", (unsigned long)mic_dma[i]);
+        if (n > 80 || i + 1 == count) {
             chat_send_raw((const uint8_t *)buf, (uint32_t)n);
             n = 0;
         }
