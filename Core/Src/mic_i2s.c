@@ -365,6 +365,11 @@ void MIC_ClockOnly(int on)
     if (!mic_ready) { chat_send("[MIC] не готов"); return; }
     if (on) {
 #if MIC_USE_SD_PB5
+        /* Повторный запуск без «стоп» раньше возвращал HAL_BUSY, и уровень
+         * молча показывал нули. Теперь всегда сначала останавливаем. */
+        HAL_I2S_DMAStop(&hi2s3);
+        __HAL_I2S_DISABLE(&hi2s3);
+        hi2s3.State = HAL_I2S_STATE_READY;
         /* Мастер-приём: циклический DMA, отсчёты не теряются */
         if (HAL_I2S_Receive_DMA(&hi2s3, (uint16_t *)mic_dma,
                                 (uint16_t)(sizeof(mic_dma) / sizeof(mic_dma[0]))) == HAL_OK) {
