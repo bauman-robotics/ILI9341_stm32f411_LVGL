@@ -366,6 +366,7 @@ npx lv_font_conv@1.5.2 --no-compress --bpp 4 --size 18 \
 | [CHANGELOG.md](CHANGELOG.md) | история изменений по датам |
 | [info/41_optimization_log.md](info/41_optimization_log.md) | журнал оптимизаций: что приняли, что отклонили и почему |
 | [info/42_peer_uart.md](info/42_peer_uart.md) | линк со вторым МК по USART2: флаги, протокол, ресурсы |
+| [info/45_pinout.md](info/45_pinout.md) | Распиновка: микрофон INMP441 и дисплей ILI9341 на Blackpill |
 | [info/44_voice_assistant.md](info/44_voice_assistant.md) | Плата как микрофон для ПК: поток, Vosk, виртуальный вход |
 | [info/43_audio_stream.md](info/43_audio_stream.md) | звук: DMA вдвое больше буфера, колбэки с NULL, непрерывный поток |
 
