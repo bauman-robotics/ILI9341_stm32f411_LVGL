@@ -222,8 +222,8 @@ chat_send_raw((const uint8_t *)uart_buf_1, (uint32_t)strlen(uart_buf_1));
         ui_show_menu();
       }
 
-      // Turn LED ON when T_IRQ is LOW (touch detected)
-      HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_SET);
+      /* Лампа PC13 отдана индикации микрофона (см. mic_i2s.c): мигать ею
+       * на касание нельзя — главный цикл перекрывал состояние каждые 1 мс. */
 
       // Чтение всех данных: координаты + давление + тип нажатия
       int32_t x, y;
@@ -263,9 +263,6 @@ chat_send_raw((const uint8_t *)uart_buf_1, (uint32_t)strlen(uart_buf_1));
                 (unsigned long)HAL_GetTick(), x_raw, y_raw, x, y, pressure);
         chat_send_raw((const uint8_t *)uart_buf, (uint32_t)strlen(uart_buf));
       }
-    } else {
-      // Turn LED OFF when T_IRQ is HIGH (no touch)
-      HAL_GPIO_WritePin(GPIOC, GPIO_PIN_13, GPIO_PIN_RESET);
     }
 #endif /* !TOUCH_CALIB_MODE */
 

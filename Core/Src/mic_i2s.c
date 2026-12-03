@@ -497,9 +497,11 @@ void MIC_PollCapture(void)
 static volatile int mic_run;
 
 /* Лампа на плате (PC13, горит при низком уровне):
- *   ровно горит — такт I2S идёт;
- *   мигает       — идёт поток звука на хост;
- *   погашена     — такта нет. */
+ *   ровно горит        — такт I2S идёт, поток выключен;
+ *   редкие короткие вспышки — идёт поток звука на хост;
+ *   погашена           — такта нет. */
+#define MIC_LED_FLASH_MS   50U     /* длительность вспышки */
+#define MIC_LED_PERIOD_MS  2000U   /* период вспышек */
 static uint8_t  mic_led_on;
 static uint32_t mic_led_tick;
 
@@ -658,13 +660,13 @@ uint16_t MIC_GetWaveform(int16_t *out, uint16_t n)
 
 void MIC_RunStep(void)
 {
-    /* Мигание при потоке: 250 мс. Делается в главном цикле, не в прерывании. */
+    /* Поток: редкие короткие вспышки (50 мс раз в 2 с) — заметно, если
+     * смотреть, но не отвлекает. Делается в главном цикле, не в прерывании. */
     if (mic_stream_on && mic_dma_running) {
         uint32_t now = HAL_GetTick();
-        if (now - mic_led_tick >= 250U) {
-            mic_led_tick = now;
-            mic_led(!mic_led_on);
-        }
+        uint32_t phase = (now - mic_led_tick) % MIC_LED_PERIOD_MS;
+        int want = (phase < MIC_LED_FLASH_MS);
+        if (want != mic_led_on) mic_led(want);
     }
 
     if (!mic_run || !mic_ready || !mic_stream_on) { mic_half_ready = 0; return; }
@@ -787,13 +789,16 @@ void MIC_ReportSeq(void)
     char b[320];
     int k = snprintf(b, sizeof(b),
         "[MIC] seq: HT=%lu TC=%lu | half=%u last=%u | фаза=%u | усиление=%d | "
-        "отправлено=%lu пропущено=%lu | гребёнка=%s | переполнение буфера=%s\r\n",
+        "отправлено=%lu пропущено=%lu | гребёнка=%s | переполнение буфера=%s"
+        " | лампа=%s (odr=%d)\r\n",
         (unsigned long)mic_ht_cnt, (unsigned long)mic_tc_cnt,
         (unsigned)mic_half_ready, (unsigned)mic_last_half,
         (unsigned)mic_phase, mic_gain_shift,
         (unsigned long)mic_frames_sent, (unsigned long)mic_drop_cnt,
         mic_comb_on ? "вкл" : "выкл",
-        !mic_guard_armed ? "не проверялось" : (ovf ? "ДА" : "нет"));
+        !mic_guard_armed ? "не проверялось" : (ovf ? "ДА" : "нет"),
+        mic_led_on ? "горит" : "погашена",
+        (int)((GPIOC->ODR >> 13) & 1U));
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
