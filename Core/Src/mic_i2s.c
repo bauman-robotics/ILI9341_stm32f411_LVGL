@@ -489,6 +489,19 @@ void MIC_PollCapture(void)
  * CK/WS у мастера идут только во время обмена, поэтому держим обмен
  * циклическим DMA: такт не останавливается, CPU свободен. */
 static volatile int mic_run;
+
+/* Лампа на плате (PC13, горит при низком уровне):
+ *   ровно горит — такт I2S идёт;
+ *   мигает       — идёт поток звука на хост;
+ *   погашена     — такта нет. */
+static uint8_t  mic_led_on;
+static uint32_t mic_led_tick;
+
+static void mic_led(int on)
+{
+    mic_led_on = on ? 1 : 0;
+    HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, on ? GPIO_PIN_RESET : GPIO_PIN_SET);
+}
 static int mic_dma_running;   /* приём по DMA реально запущен */
 
 void MIC_ClockOnly(int on)
@@ -500,6 +513,7 @@ void MIC_ClockOnly(int on)
          * опрос уровня из GUI (CMD:micrun каждые 400 мс) рвёт поток и даёт
          * в записи одиночные «иглы» — проверено: 25 игл за 4 с. */
         if (mic_dma_running) {
+            mic_led(1);                    /* такт идёт — лампа горит */
             chat_send("[MIC] приём уже идёт (перезапуск не нужен)");
             return;
         }
@@ -537,6 +551,7 @@ void MIC_ClockOnly(int on)
         if (HAL_I2S_Receive_DMA(&hi2s3, (uint16_t *)mic_dma,
                                 (uint16_t)(MIC_DMA_WORDS / 2U)) == HAL_OK) {
             mic_dma_running = 1;
+            mic_led(1);                    /* такт пошёл — лампа горит */
             chat_send("[MIC] приём по DMA идёт: BCLK≈1.07 МГц, WS≈16.7 кГц. "
                       "Стоп: CMD:micstop");
         } else {
@@ -556,6 +571,7 @@ void MIC_ClockOnly(int on)
         HAL_I2S_DMAStop(&hi2s3);
         __HAL_I2SEXT_DISABLE(&hi2s3);
         mic_dma_running = 0;
+        mic_led(0);                        /* такта нет — лампа погашена */
         mic_stream_on = 0;
         mic_half_ready = 0;
         chat_send("[MIC] такт выключен");
@@ -581,6 +597,9 @@ static char mic_line[MIC_HALF_SAMPLES * 4U + 4U];
 void MIC_SetStream(int on)
 {
     mic_stream_on = on ? 1 : 0;
+    mic_led_tick = HAL_GetTick();
+    if (mic_stream_on) mic_led(0);         /* начнём мигать с погашенной */
+    else if (mic_dma_running) mic_led(1);  /* поток снят — снова ровный свет */
     if (!mic_stream_on) mic_half_ready = 0;
     char b[80];
     int k = snprintf(b, sizeof(b), "[MIC] поток на хост: %s\r\n",
@@ -615,6 +634,15 @@ uint16_t MIC_GetWaveform(int16_t *out, uint16_t n)
 
 void MIC_RunStep(void)
 {
+    /* Мигание при потоке: 250 мс. Делается в главном цикле, не в прерывании. */
+    if (mic_stream_on && mic_dma_running) {
+        uint32_t now = HAL_GetTick();
+        if (now - mic_led_tick >= 250U) {
+            mic_led_tick = now;
+            mic_led(!mic_led_on);
+        }
+    }
+
     if (!mic_run || !mic_ready || !mic_stream_on) { mic_half_ready = 0; return; }
 
     uint8_t half = mic_half_ready;
