@@ -182,6 +182,8 @@ void MIC_Reinit(int edge, int bits)
     MIC_Init();
 }
 
+static void mic_led(int on);   /* определена ниже */
+
 void MIC_Init(void)
 {
     if (mic_ready) return;
@@ -247,11 +249,15 @@ void MIC_Init(void)
      *   32-битный слот (кадр 64 бита): BCLK надо 1.024 МГц → DIV=7 (≈1.07 МГц)
      * INMP441 отдаёт данные в 32-битном слоте, поэтому по умолчанию ставим его. */
     SPI3->I2SPR = (hi2s3.Init.DataFormat == I2S_DATAFORMAT_16B) ? 15U : 7U;
-    __HAL_I2S_ENABLE(&hi2s3);
+    /* Такт при загрузке НЕ включаем: микрофон включается только вместе
+     * с режимом (визуализация/ассистент) — командой CMD:micrun. */
+    __HAL_I2S_DISABLE(&hi2s3);
+    mic_led(0);
 
     memset(mic_tx, 0, sizeof(mic_tx));
     mic_ready = 1;
-    chat_send("[MIC] I2S3 готов: PB3=BCLK, PA15=WS, PB4=вход, 16 кГц/16 бит");
+    chat_send("[MIC] I2S3 готов: PB3=BCLK, PA15=WS, PB5=вход (такт выключен,"
+              " включение: CMD:micrun)");
 }
 
 int MIC_Capture(uint16_t *buf, uint16_t n)
@@ -548,6 +554,7 @@ void MIC_ClockOnly(int on)
          * пишет за границу буфера: так уже был затёрт mic_gain_shift
          * (в него попадали отсчёты, усиление становилось 63188, и все
          * отсчёты превращались в нули через сдвиг больше 31). */
+        __HAL_I2S_ENABLE(&hi2s3);          /* такт (BCLK/WS) — только здесь */
         if (HAL_I2S_Receive_DMA(&hi2s3, (uint16_t *)mic_dma,
                                 (uint16_t)(MIC_DMA_WORDS / 2U)) == HAL_OK) {
             mic_dma_running = 1;
@@ -570,6 +577,7 @@ void MIC_ClockOnly(int on)
     } else {
         HAL_I2S_DMAStop(&hi2s3);
         __HAL_I2SEXT_DISABLE(&hi2s3);
+        __HAL_I2S_DISABLE(&hi2s3);         /* такт BCLK/WS выключаем совсем */
         mic_dma_running = 0;
         mic_led(0);                        /* такта нет — лампа погашена */
         mic_stream_on = 0;
@@ -594,6 +602,15 @@ static char mic_line[MIC_HALF_SAMPLES * 4U + 4U];
 
 /* Поток на хост по умолчанию ВЫКЛЮЧЕН: иначе он забивает консоль и мешает
  * командам. Включается CMD:micstream 1, выключается micstream 0 / micstop. */
+/* Прямая проверка лампы: CMD:led 0|1 — чтобы выяснить полярность на плате. */
+void MIC_LedTest(int on)
+{
+    mic_led(on);
+    char b[64];
+    int k = snprintf(b, sizeof(b), "[MIC] лампа: pin=%d\r\n", on ? 1 : 0);
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
 void MIC_SetStream(int on)
 {
     mic_stream_on = on ? 1 : 0;
@@ -968,7 +985,17 @@ void MIC_SetRawAll(int on) { (void)on; }
 void MIC_DumpDma(uint32_t count) { (void)count; }
 void MIC_ReportSeq(void) { }
 uint16_t MIC_GetWaveform(int16_t *out, uint16_t n) { (void)out; (void)n; return 0; }
+/* Прямая проверка лампы: CMD:led 0|1 — чтобы выяснить полярность на плате. */
+void MIC_LedTest(int on)
+{
+    mic_led(on);
+    char b[64];
+    int k = snprintf(b, sizeof(b), "[MIC] лампа: pin=%d\r\n", on ? 1 : 0);
+    if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
+}
+
 void MIC_SetStream(int on) { (void)on; }
+void MIC_LedTest(int on) { (void)on; }
 int  MIC_StreamActive(void) { return 0; }
 void MIC_SetComb(int on) { (void)on; }
 int  MIC_CombActive(void) { return 0; }

@@ -300,6 +300,10 @@ static void handle_cmd(const char *cmd)
         ui_perf_report();
         return;
     }
+    if (strncmp(cmd, "led", 3) == 0) {
+        MIC_LedTest(atoi(cmd + 3));
+        return;
+    }
     if (strncmp(cmd, "audioperiod", 11) == 0) {
         ui_audio_set_period(atoi(cmd + 11));
         char b[64];

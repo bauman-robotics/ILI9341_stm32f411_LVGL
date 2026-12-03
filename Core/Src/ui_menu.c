@@ -107,6 +107,9 @@ void ui_reset_screen(void)
             mode_timers[i] = NULL;
         }
     }
+    /* Ушли с экрана визуализации — микрофон (такт) гасим. */
+    ui_audio_stop();
+
     /* Ушли с экрана ассистента — скажем хосту, чтобы он остановил
      * распознавание (см. pollLog в GUI). */
     if (asr_screen_active) {

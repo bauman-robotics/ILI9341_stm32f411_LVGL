@@ -76,6 +76,9 @@ int  MIC_StreamActive(void);
  * Усиление и разбор кадра те же, что для CMD:mic. Возвращает число отсчётов. */
 uint16_t MIC_GetWaveform(int16_t *out, uint16_t n);
 
+/* Прямая проверка лампы на плате (CMD:led 0|1). */
+void MIC_LedTest(int on);
+
 /* Подавление сетевой наводки гребёнкой (CMD:miccomb 0|1). */
 void MIC_SetComb(int on);
 int  MIC_CombActive(void);

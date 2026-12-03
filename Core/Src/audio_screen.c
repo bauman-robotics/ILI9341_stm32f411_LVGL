@@ -350,6 +350,17 @@ static void aud_vline(lv_obj_t *parent, int x, lv_color_t color, int w)
     lv_obj_set_style_line_dash_gap(ln, 2, 0);
 }
 
+/* Экран визуализации открыт — при уходе гасим микрофон (такт не работает
+ * в фоне). Флаг и остановку держим здесь, вызов из ui_reset_screen. */
+static uint8_t aud_screen_active;
+
+static void ui_audio_mark_active(void) { aud_screen_active = 1; }
+
+void ui_audio_stop(void)
+{
+    if (aud_screen_active) { aud_screen_active = 0; MIC_Run(0); }
+}
+
 void ui_show_audio(void)
 {
     ui_reset_screen();
@@ -423,6 +434,7 @@ void ui_show_audio(void)
     ui_add_menu_button();
 
     if (!MIC_RunActive()) MIC_Run(1);   /* без приёма показывать нечего */
+    ui_audio_mark_active();
 
     /* Вариант из config.h берём только один раз: иначе повторный вход на экран
      * затирал бы CMD:audioviz N, которым вариант выбрали на ходу. */
@@ -460,6 +472,7 @@ int ui_audio_get_period(void) { return aud_period_ms; }
 #else  /* ENABLE_I2S_MIC == 0 */
 
 void ui_show_audio(void) { }
+void ui_audio_stop(void) { }
 void ui_audio_report(void) { }
 void ui_audio_set_mode(int mode) { (void)mode; }
 int  ui_audio_get_mode(void) { return 0; }
