@@ -358,7 +358,11 @@ static void ui_audio_mark_active(void) { aud_screen_active = 1; }
 
 void ui_audio_stop(void)
 {
-    if (aud_screen_active) { aud_screen_active = 0; MIC_Run(0); }
+    if (!aud_screen_active) return;
+    aud_screen_active = 0;
+    /* Если идёт поток на хост (режим ассистента), микрофон не трогаем:
+     * уход с визуализации не должен обрывать распознавание. */
+    if (!MIC_StreamActive()) MIC_Run(0);
 }
 
 void ui_show_audio(void)
