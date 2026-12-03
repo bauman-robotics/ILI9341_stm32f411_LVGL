@@ -17,6 +17,7 @@
 #include "color_test_screen.h"
 #include "ui_demo.h"
 #include "audio_screen.h"
+#include "mic_i2s.h"
 #include "touch_test.h"
 #include "touchscreen.h"
 #include "config_store.h"        /* create_touch_calib_screen */
@@ -114,6 +115,7 @@ void ui_reset_screen(void)
      * распознавание (см. pollLog в GUI). */
     if (asr_screen_active) {
         asr_screen_active = 0;
+        MIC_Run(0);              /* ушли — гасим такт микрофона на самой плате */
         chat_send("[ASR] off");
     }
 

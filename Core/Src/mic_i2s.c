@@ -506,6 +506,8 @@ static uint32_t mic_led_tick;
 static void mic_led(int on)
 {
     mic_led_on = on ? 1 : 0;
+    /* Лампа подключена к +3.3 В и горит при НИЗКОМ уровне на PC13 —
+     * проверено осциллографом на пине и глазами на лампе. */
     HAL_GPIO_WritePin(LED_GPIO_Port, LED_Pin, on ? GPIO_PIN_RESET : GPIO_PIN_SET);
 }
 static int mic_dma_running;   /* приём по DMA реально запущен */
@@ -606,8 +608,13 @@ static char mic_line[MIC_HALF_SAMPLES * 4U + 4U];
 void MIC_LedTest(int on)
 {
     mic_led(on);
-    char b[64];
-    int k = snprintf(b, sizeof(b), "[MIC] лампа: pin=%d\r\n", on ? 1 : 0);
+    char b[80];
+    /* odr — что реально выставлено в регистре PC13 (проверка, что запись дошла) */
+    int odr = (int)((GPIOC->ODR >> 13) & 1U);
+    int idr = (int)((GPIOC->IDR >> 13) & 1U);   /* что реально на ножке */
+    int mode = (int)((GPIOC->MODER >> (13 * 2)) & 3U);
+    int k = snprintf(b, sizeof(b), "[MIC] лампа: pin=%d odr=%d idr=%d moder=%d\r\n",
+                     on ? 1 : 0, odr, idr, mode);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
@@ -989,8 +996,13 @@ uint16_t MIC_GetWaveform(int16_t *out, uint16_t n) { (void)out; (void)n; return 
 void MIC_LedTest(int on)
 {
     mic_led(on);
-    char b[64];
-    int k = snprintf(b, sizeof(b), "[MIC] лампа: pin=%d\r\n", on ? 1 : 0);
+    char b[80];
+    /* odr — что реально выставлено в регистре PC13 (проверка, что запись дошла) */
+    int odr = (int)((GPIOC->ODR >> 13) & 1U);
+    int idr = (int)((GPIOC->IDR >> 13) & 1U);   /* что реально на ножке */
+    int mode = (int)((GPIOC->MODER >> (13 * 2)) & 3U);
+    int k = snprintf(b, sizeof(b), "[MIC] лампа: pin=%d odr=%d idr=%d moder=%d\r\n",
+                     on ? 1 : 0, odr, idr, mode);
     if (k > 0) chat_send_raw((const uint8_t *)b, (uint32_t)k);
 }
 
