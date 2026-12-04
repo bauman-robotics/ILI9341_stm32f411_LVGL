@@ -37,6 +37,7 @@ typedef enum {
     OP_TAP,           /* x, y — эмулированное касание */
     OP_REPLY,         /* arg — строка в текущее текстовое окно */
     OP_TIME,          /* выставить время и дату сборки прошивки */
+    OP_IMG,           /* попросить у ПК следующую картинку из pics_to_demo */
 } demo_op_t;
 
 typedef struct {
@@ -80,6 +81,11 @@ typedef struct {
     "Ассистент\n" \
     "речь распознаётся на ПК (Vosk) и приходит по USB\n" \
     "фразы печатаются в окне платы"
+
+#define CAP_IMG \
+    "Картинки с ПК\n" \
+    "демо просит кадр, ПК шлёт из photos/pics_to_demo\n" \
+    "RGB565 полосами по COBS"
 
 #define CAP_TEXT \
     "Экран хоста\n" \
@@ -135,6 +141,12 @@ static const demo_step_t demo_steps[] = {
     { DEMO_REPLY_MS,    OP_REPLY,   "Экран хоста: текст с ПК\n", 0, 0 },
     { DEMO_REPLY_MS,    OP_REPLY,   "Host screen: text from PC\n", 0, 0 },
     { DEMO_REPLY_MS,    OP_REPLY,   "Кириллица и English вместе\n", 0, 0 },
+
+    /* Картинки с ПК: каждая сцена просит следующую */
+    { DEMO_CAPTION_MS,  OP_CAPTION, CAP_IMG, 0, 0 },
+    { DEMO_IMG_MS,      OP_IMG,     NULL, 0, 0 },
+    { DEMO_IMG_MS,      OP_IMG,     NULL, 0, 0 },
+    { DEMO_IMG_MS,      OP_IMG,     NULL, 0, 0 },
 
     /* 6. Клавиатура: набор «привет», отправка стрелкой, ответ хоста */
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_KEYBOARD, 0, 0 },
@@ -269,6 +281,12 @@ static void demo_run_step(const demo_step_t *st)
 
     case OP_TAP:
         lvgl_touch_sim_press(st->x, st->y, 120);
+        break;
+
+    case OP_IMG:
+        /* Просим у ПК картинку: строка уходит в лог, ПК видит её и шлёт
+         * следующую из photos/pics_to_demo (tools/demo_pics.py). */
+        chat_send("[DEMO] img");
         break;
 
     case OP_REPLY:

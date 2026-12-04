@@ -84,6 +84,7 @@
 #define DEMO_COLORS_MS     4000   /* цветовые полосы (сцена убрана из сценария) */
 #define DEMO_AUDIO_MS      6000   /* визуализация звука */
 #define DEMO_REPLY_MS      2200   /* строка в окно ассистента/экрана хоста */
+#define DEMO_IMG_MS        4500   /* картинка с ПК: запрос + приём + показ */
 #define DEMO_KEYBOARD_MS   9000   /* клавиатура: набор слова и ответ */
 #define DEMO_CALIB_MS      4000   /* калибровка */
 #define DEMO_UART_MS       6000   /* эмуляция касаний по «командам» */
