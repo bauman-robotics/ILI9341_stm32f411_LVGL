@@ -5,3 +5,10 @@ python-multipart
 pillow
 pyserial
 httpx
+
+# ассистент: распознавание речи (модель качается tools/get_model.sh)
+vosk==0.3.45
+numpy
+
+# только для скриншотов GUI: playwright install chromium
+# playwright
