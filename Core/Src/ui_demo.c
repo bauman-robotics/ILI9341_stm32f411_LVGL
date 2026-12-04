@@ -14,6 +14,7 @@
 #include "ui_demo.h"
 #include "config.h"
 #include "ui_menu.h"
+#include "audio_screen.h"
 #include "uart_chat.h"
 #include "lvgl_touchscreen.h"
 #include "lvgl_port.h"   /* clock_set_time/date */
@@ -70,6 +71,20 @@ typedef struct {
     "латиница и кириллица, два регистра\n" \
     "Shift действует на один следующий символ\n" \
     "стрелка вправо — отправить"
+#define CAP_AUDIO \
+    "Визуализация звука\n" \
+    "микрофон INMP441 по I2S3: PB3 BCLK, PA15 WS, PB5 SD\n" \
+    "16.7 кГц · 20 кадров/с · тон 613 Гц = 5 периодов"
+
+#define CAP_ASR \
+    "Ассистент\n" \
+    "речь распознаётся на ПК (Vosk) и приходит по USB\n" \
+    "фразы печатаются в окне платы"
+
+#define CAP_TEXT \
+    "Экран хоста\n" \
+    "текст с ПК, шрифт 18 px, кириллица и латиница"
+
 #define CAP_CALIB \
     "Калибровка тача\n" \
     "сетка 5×4, билинейная интерполяция\n" \
@@ -104,8 +119,22 @@ static const demo_step_t demo_steps[] = {
     { DEMO_CUBE_MS,     OP_MODE,    "cube", 0, 0 },
 
     /* 5. Цветовые полосы */
-    { DEMO_CAPTION_MS,  OP_CAPTION, CAP_COLORS, 0, 0 },
-    { DEMO_COLORS_MS,   OP_MODE,    "colors", 0, 0 },
+    /* Цвета из сценария убраны — сцена не показывает ничего нового */
+
+    { DEMO_CAPTION_MS,  OP_CAPTION, CAP_AUDIO, 0, 0 },
+    { DEMO_AUDIO_MS,    OP_MODE,    "audio", 0, 0 },
+
+    { DEMO_CAPTION_MS,  OP_CAPTION, CAP_ASR, 0, 0 },
+    { DEMO_TAP_GAP_MS,  OP_MODE,    "asr", 0, 0 },
+    { DEMO_REPLY_MS,    OP_REPLY,   "раз два три\n", 0, 0 },
+    { DEMO_REPLY_MS,    OP_REPLY,   "покажи часы\n", 0, 0 },
+    { DEMO_REPLY_MS,    OP_REPLY,   "включи аудио\n", 0, 0 },
+
+    { DEMO_CAPTION_MS,  OP_CAPTION, CAP_TEXT, 0, 0 },
+    { DEMO_TAP_GAP_MS,  OP_MODE,    "text", 0, 0 },
+    { DEMO_REPLY_MS,    OP_REPLY,   "Экран хоста: текст с ПК\n", 0, 0 },
+    { DEMO_REPLY_MS,    OP_REPLY,   "Host screen: text from PC\n", 0, 0 },
+    { DEMO_REPLY_MS,    OP_REPLY,   "Кириллица и English вместе\n", 0, 0 },
 
     /* 6. Клавиатура: набор «привет», отправка стрелкой, ответ хоста */
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_KEYBOARD, 0, 0 },
@@ -229,6 +258,9 @@ static void demo_run_step(const demo_step_t *st)
         else if (strcmp(st->arg, "colors") == 0)   ui_show_colors();
         else if (strcmp(st->arg, "keyboard") == 0) ui_show_keyboard();
         else if (strcmp(st->arg, "calib") == 0)    ui_show_touch_calib();
+        else if (strcmp(st->arg, "audio") == 0)    ui_show_audio();
+        else if (strcmp(st->arg, "asr") == 0)      ui_show_asr();
+        else if (strcmp(st->arg, "text") == 0)     ui_show_bigtext();
         break;
 
     case OP_DOT:

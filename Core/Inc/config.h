@@ -81,7 +81,9 @@
 #define DEMO_MENU_MS       3000   /* меню */
 #define DEMO_CLOCK_MS      5000   /* часы */
 #define DEMO_CUBE_MS       5000   /* куб */
-#define DEMO_COLORS_MS     4000   /* цветовые полосы */
+#define DEMO_COLORS_MS     4000   /* цветовые полосы (сцена убрана из сценария) */
+#define DEMO_AUDIO_MS      6000   /* визуализация звука */
+#define DEMO_REPLY_MS      2200   /* строка в окно ассистента/экрана хоста */
 #define DEMO_KEYBOARD_MS   9000   /* клавиатура: набор слова и ответ */
 #define DEMO_CALIB_MS      4000   /* калибровка */
 #define DEMO_UART_MS       6000   /* эмуляция касаний по «командам» */

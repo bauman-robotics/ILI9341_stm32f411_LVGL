@@ -202,7 +202,11 @@ void lvgl_dma_tx_complete(void)
 }
 
 // Initialize LVGL
+/* Часы идут от включения питания: запоминаем момент инициализации. */
+static uint32_t clock_boot_tick;
+
 void lvgl_init(void) {
+    clock_boot_tick = HAL_GetTick();
     // Initialize LVGL
     lv_init();
 
@@ -254,6 +258,30 @@ static uint8_t hours = CLOCK_START_TIME_HOURS;
 static uint8_t minutes = CLOCK_START_TIME_MINUTES;
 static uint8_t seconds = CLOCK_START_TIME_SECONDS;
 
+/* Часы не зависят от открытого экрана: храним базовое время и момент его
+ * фиксации, а текущее считаем от HAL_GetTick(). Пока время не задали с ПК,
+ * база привязана к включению питания (clock_boot_tick) и старту из
+ * CLOCK_START_TIME_*. */
+static uint32_t clock_base_ms;
+static uint32_t clock_base_sec;
+static uint8_t  clock_base_valid;
+
+static void clock_now(void)
+{
+    if (!clock_base_valid) {
+        clock_base_sec = (uint32_t)CLOCK_START_TIME_HOURS * 3600U
+                       + (uint32_t)CLOCK_START_TIME_MINUTES * 60U
+                       + CLOCK_START_TIME_SECONDS;
+        clock_base_ms  = clock_boot_tick;
+        clock_base_valid = 1;
+    }
+    uint32_t t = clock_base_sec + (HAL_GetTick() - clock_base_ms) / 1000U;
+    t %= 86400U;
+    hours   = (uint8_t)(t / 3600U);
+    minutes = (uint8_t)((t / 60U) % 60U);
+    seconds = (uint8_t)(t % 60U);
+}
+
 // Create Hello World screen (for testing)
 void create_hello_world_screen(void) {
     // Get active screen
@@ -298,6 +326,10 @@ void clock_set_time(int h, int m, int s)
     hours   = (uint8_t)((h % 24 + 24) % 24);
     minutes = (uint8_t)((m % 60 + 60) % 60);
     seconds = (uint8_t)((s % 60 + 60) % 60);
+    /* Заданное время — новая база: дальше идём от него. */
+    clock_base_sec = (uint32_t)hours * 3600U + (uint32_t)minutes * 60U + seconds;
+    clock_base_ms  = HAL_GetTick();
+    clock_base_valid = 1;
     update_clock_display();
 }
 
@@ -352,18 +384,8 @@ static void clock_set_scale(lv_obj_t *obj, int scale_factor) {
 
 // Timer callback to update time every second
 static void clock_timer_cb(lv_timer_t *timer) {
-    seconds++;
-    if (seconds >= 60) {
-        seconds = 0;
-        minutes++;
-        if (minutes >= 60) {
-            minutes = 0;
-            hours++;
-            if (hours >= 24) {
-                hours = 0;
-            }
-        }
-    }
+    (void)timer;
+    clock_now();               /* время идёт само, экран только отображает */
     update_clock_display();
 }
 
@@ -442,13 +464,9 @@ void create_clock_screen(void)
     lv_obj_set_style_text_color(date_label, CLK_DATE, 0);
     lv_obj_align(date_label, LV_ALIGN_CENTER, 0, 56);
 
-    /* Инициализируем время из конфига только если его ещё никто не задал:
-     * иначе CMD:time (или шаг демо) до открытия часов терялся. */
-    if (!time_is_set) {
-        hours   = CLOCK_START_TIME_HOURS;
-        minutes = CLOCK_START_TIME_MINUTES;
-        seconds = CLOCK_START_TIME_SECONDS;
-    }
+    /* Время идёт от включения питания (или от CMD:time) ещё до открытия
+     * экрана — здесь только подтягиваем текущее значение. */
+    clock_now();
 
     update_clock_display();
 
