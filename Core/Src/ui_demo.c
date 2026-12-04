@@ -38,6 +38,7 @@ typedef enum {
     OP_REPLY,         /* arg — строка в текущее текстовое окно */
     OP_TIME,          /* выставить время и дату сборки прошивки */
     OP_IMG,           /* попросить у ПК следующую картинку из pics_to_demo */
+    OP_TTS,           /* попросить ПК произнести фразы для микрофона */
 } demo_op_t;
 
 typedef struct {
@@ -79,8 +80,8 @@ typedef struct {
 
 #define CAP_ASR \
     "Ассистент\n" \
-    "речь распознаётся на ПК (Vosk) и приходит по USB\n" \
-    "фразы печатаются в окне платы"
+    "плата просит ПК произнести фразы\n" \
+    "микрофон слышит, Vosk распознаёт, текст возвращается по USB"
 
 #define CAP_IMG \
     "Картинки с ПК\n" \
@@ -132,9 +133,7 @@ static const demo_step_t demo_steps[] = {
 
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_ASR, 0, 0 },
     { DEMO_TAP_GAP_MS,  OP_MODE,    "asr", 0, 0 },
-    { DEMO_REPLY_MS,    OP_REPLY,   "раз два три\n", 0, 0 },
-    { DEMO_REPLY_MS,    OP_REPLY,   "покажи часы\n", 0, 0 },
-    { DEMO_REPLY_MS,    OP_REPLY,   "включи аудио\n", 0, 0 },
+    { DEMO_TTS_MS,      OP_TTS,     NULL, 0, 0 },
 
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_TEXT, 0, 0 },
     { DEMO_TAP_GAP_MS,  OP_MODE,    "text", 0, 0 },
@@ -301,6 +300,12 @@ static void demo_run_step(const demo_step_t *st)
 
     case OP_TAP:
         lvgl_touch_sim_press(st->x, st->y, 120);
+        break;
+
+    case OP_TTS:
+        /* ПК произнесёт фразы, микрофон их услышит, Vosk распознает и
+         * вернёт текст на этот же экран (tools/demo_tts.py). */
+        chat_send("[DEMO] tts");
         break;
 
     case OP_IMG:
