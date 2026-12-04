@@ -48,12 +48,12 @@ typedef struct {
 } demo_step_t;
 
 #define CAP_TITLE \
-    "STM32F411 · ILI9341 320×240\n" \
-    "LVGL 9.0 · тач XPT2046\n" \
+    "STM32F411 - ILI9341 320x240\n" \
+    "LVGL 9.0 - тач XPT2046\n" \
     "\n" \
     "ДЕМОНСТРАЦИЯ ПРОЕКТА\n" \
     "\n" \
-    "SPI 48 МГц + DMA · 3D на голом C"
+    "SPI 48 МГц + DMA - 3D на голом C"
 #define CAP_MENU \
     "Меню режимов\n" \
     "переключение касанием, без перезагрузки"
@@ -62,7 +62,7 @@ typedef struct {
     "время и дата, установка по UART"
 #define CAP_CUBE \
     "Вращающийся куб\n" \
-    "полная перерисовка 320×240: 37 мс (~26 FPS)\n" \
+    "полная перерисовка 320x240: 37 мс (~26 FPS)\n" \
     "SPI 48 МГц, DMA, 5.5 МБ/с"
 #define CAP_COLORS \
     "Цвета\n" \
@@ -71,11 +71,11 @@ typedef struct {
     "Клавиатура\n" \
     "латиница и кириллица, два регистра\n" \
     "Shift действует на один следующий символ\n" \
-    "стрелка вправо — отправить"
+    "стрелка вправо - отправить"
 #define CAP_AUDIO \
     "Визуализация звука\n" \
     "микрофон INMP441 по I2S3: PB3 BCLK, PA15 WS, PB5 SD\n" \
-    "16.7 кГц · 20 кадров/с · тон 613 Гц = 5 периодов"
+    "16.7 кГц - 20 кадров/с - тон 613 Гц = 5 периодов"
 
 #define CAP_ASR \
     "Ассистент\n" \
@@ -93,16 +93,16 @@ typedef struct {
 
 #define CAP_CALIB \
     "Калибровка тача\n" \
-    "сетка 5×4, билинейная интерполяция\n" \
+    "сетка 5x4, билинейная интерполяция\n" \
     "средняя ошибка 2.4 px"
 #define CAP_UART \
     "Управление по UART\n" \
-    "команды CMD:… и эмуляция касаний\n" \
+    "команды CMD:... и эмуляция касаний\n" \
     "маркер показывает точку нажатия"
 #define CAP_FINAL \
     "Готово\n" \
     "\n" \
-    "меню · часы · куб · клавиатура · калибровка\n" \
+    "меню - часы - куб - клавиатура - калибровка\n" \
     "управление по UART и эмуляция тача\n" \
     "\n" \
     "Спасибо за внимание"
@@ -117,7 +117,7 @@ static const demo_step_t demo_steps[] = {
 
     /* 3. Часы */
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_CLOCK, 0, 0 },
-    { 0,                OP_TIME,    NULL, 0, 0 },   /* время сборки — до показа */
+    { 0,                OP_TIME,    NULL, 0, 0 },   /* время сборки - до показа */
     { DEMO_CLOCK_MS,    OP_MODE,    "clock", 0, 0 },
 
     /* 4. Куб */
@@ -125,7 +125,7 @@ static const demo_step_t demo_steps[] = {
     { DEMO_CUBE_MS,     OP_MODE,    "cube", 0, 0 },
 
     /* 5. Цветовые полосы */
-    /* Цвета из сценария убраны — сцена не показывает ничего нового */
+    /* Цвета из сценария убраны - сцена не показывает ничего нового */
 
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_AUDIO, 0, 0 },
     { DEMO_AUDIO_MS,    OP_MODE,    "audio", 0, 0 },
@@ -162,7 +162,7 @@ static const demo_step_t demo_steps[] = {
     { DEMO_TAP_GAP_MS,  OP_DOT,     "0", 0, 0 },
     { DEMO_TAP_GAP_MS,  OP_TAP,     NULL, 257, 225 },  /* → отправить */
     { DEMO_TAP_GAP_MS,  OP_REPLY,   "Привет! Вижу тебя.\n", 0, 0 },
-    { DEMO_KEYBOARD_MS, OP_REPLY,   "Набрано на устройстве — ответ по UART.\n", 0, 0 },
+    { DEMO_KEYBOARD_MS, OP_REPLY,   "Набрано на устройстве - ответ по UART.\n", 0, 0 },
 
     /* 7. Калибровка */
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_CALIB, 0, 0 },
@@ -193,8 +193,8 @@ static lv_timer_t *demo_timer;
 static uint32_t    demo_idx;      /* индекс следующего шага */
 static uint32_t    demo_ts;       /* когда выполнен предыдущий шаг */
 static int         demo_running;
-static int         demo_paused;   /* 1 — сценарий заморожен (пауза) */
-static int         demo_busy;     /* 1 — демо само переключает экран */
+static int         demo_paused;   /* 1 - сценарий заморожен (пауза) */
+static int         demo_busy;     /* 1 - демо само переключает экран */
 
 static void demo_log(const char *what)
 {
@@ -227,7 +227,7 @@ void ui_demo_stop(void)
 }
 
 /* Пауза: сдвигаем отметку времени на каждом такте, чтобы шаг не «дозрел».
- * Продолжение — просто снять флаг: текущая сцена доиграет свой wait_ms. */
+ * Продолжение - просто снять флаг: текущая сцена доиграет свой wait_ms. */
 void ui_demo_pause(int on)
 {
     if (!demo_running) return;
@@ -248,7 +248,7 @@ void ui_demo_restart(void)
  * настроен, батарейки нет). Пользователь может поправить командой CMD:time. */
 static void demo_set_build_time(void)
 {
-    /* Если время уже выставили командой CMD:time — не перебиваем:
+    /* Если время уже выставили командой CMD:time - не перебиваем:
      * в кадре должно быть настоящее время, а не момент сборки. */
     if (clock_time_is_set()) return;
 
@@ -263,7 +263,7 @@ static void demo_set_build_time(void)
     if (sscanf(d, "%3s %d %d", mon, &day, &year) != 3) return;
     if (sscanf(t, "%d:%d:%d", &h, &mi, &sec) != 3) return;
 
-    /* "JanFebMar..." — по 3 буквы на месяц, поэтому шаг 3 (был ошибочно 4,
+    /* "JanFebMar..." - по 3 буквы на месяц, поэтому шаг 3 (был ошибочно 4,
      * из-за чего "Dec" не находился и месяц оставался январём). */
     int month = 1;
     for (int i = 0; i < 36; i += 3) {
@@ -330,7 +330,7 @@ static void demo_execute_next(void)
         demo_running = 0;
         ui_demo_stop();
         demo_busy = 1;          /* финальный переход в меню не должен
-                                 * отменять… уже остановленное демо */
+                                 * отменять... уже остановленное демо */
         ui_show_menu();
         demo_busy = 0;
         return;
@@ -374,6 +374,6 @@ void ui_demo_start(void)
     demo_ts = HAL_GetTick();
     demo_running = 1;
     demo_log("start");
-    demo_execute_next();      /* первый шаг — сразу */
+    demo_execute_next();      /* первый шаг - сразу */
     demo_timer = lv_timer_create(demo_tick_cb, DEMO_TICK_MS, NULL);
 }
