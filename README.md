@@ -13,6 +13,17 @@ SPI 48 МГц + DMA · полный кадр 320×240 за 37 мс · 5.5 МБ/�
 управление по UART: режимы, время, эмуляция касаний, текстовый канал
 ```
 
+## Что лежит в репозитории
+
+| каталог | что внутри |
+|---|---|
+| `ILI9341_stm32f411_LVGL/` | прошивка: `Core/`, LVGL-порт, экраны, `info/` с разборами и `photos/` со снимками |
+| `webui/` | веб-пульт на FastAPI: консоль, команды, картинка, конфиг, звук, ассистент, снимок |
+| `tools/` | демо, тесты распознавания, запись микрофона, TTS, `fetch_lvgl.sh` |
+| `supervisor/` | HTTP-обёртка над UART/USB: порт, лог, прошивка, камера |
+| `kicad/` | плата: схема и разводка Blackpill + ILI9341 |
+| `demo/` | проигрыватель сценария демонстрации |
+
 ## Что нужно для сборки из чистого клона
 
 Репозиторий содержит исходники прошивки, GUI (`webui/`), инструменты (`tools/`)
@@ -34,13 +45,13 @@ SPI 48 МГц + DMA · полный кадр 320×240 за 37 мс · 5.5 МБ/�
 Описание, все кадры и видео-презентация:
 **[191-101-175-175.nip.io/ili9341-lvgl](https://191-101-175-175.nip.io/ili9341-lvgl/)**
 
-[![Постер видео](photos/ili9341-video.jpg)](https://191-101-175-175.nip.io/ili9341.mp4)
+[![Постер видео](ILI9341_stm32f411_LVGL/photos/ili9341-video.jpg)](https://191-101-175-175.nip.io/ili9341.mp4)
 
 **Смотреть:** [демо 3:08 — MP4, 15.6 МБ](https://191-101-175-175.nip.io/ili9341.mp4)
 · [страница проекта](https://191-101-175-175.nip.io/ili9341-lvgl/)
 
 <video src="https://191-101-175-175.nip.io/ili9341.mp4"
-       poster="photos/ili9341-video.jpg" controls width="640">
+       poster="ILI9341_stm32f411_LVGL/photos/ili9341-video.jpg" controls width="640">
   Встроенный плеер виден не во всех просмотрщиках markdown (GitHub вырезает
   тег video) — <a href="https://191-101-175-175.nip.io/ili9341.mp4">открыть
   ролик файлом</a>.
@@ -62,38 +73,38 @@ SPI 48 МГц + DMA · полный кадр 320×240 за 37 мс · 5.5 МБ/�
 Всё снято на собранном макете: Blackpill, дисплей TPM408-2.8 и ST-Link на
 макетной плате.
 
-![Меню режимов](photos/menu.jpg)
+![Меню режимов](ILI9341_stm32f411_LVGL/photos/menu.jpg)
 *Меню: шесть пунктов, переключение одним касанием, без перезагрузки*
 
-![Часы](photos/clock.jpg)
+![Часы](ILI9341_stm32f411_LVGL/photos/clock.jpg)
 *Часы: время, дата и день недели. Время и дату можно выставить командой по UART*
 
-![3D-куб](photos/cube.jpg)
+![3D-куб](ILI9341_stm32f411_LVGL/photos/cube.jpg)
 *Куб: вращение с полной перерисовкой кадра; на экране — счётчик FPS*
 
-![Клавиатура](photos/keyboard.jpg)
+![Клавиатура](ILI9341_stm32f411_LVGL/photos/keyboard.jpg)
 *Клавиатура: поле «набрать», поле «ответ» и раскладка с клавишей `РУС`*
 
-![Калибровка](photos/calibration.jpg)
+![Калибровка](ILI9341_stm32f411_LVGL/photos/calibration.jpg)
 *Калибровка тача: сетка 5×4, красная цель — текущая, белые — уже снятые*
 
-![Режим картинки: клавиатура](photos/image_keyboard.jpg)
+![Режим картинки: клавиатура](ILI9341_stm32f411_LVGL/photos/image_keyboard.jpg)
 *Режим «Экран хоста»: снимок экрана клавиатуры, принятый по USB и выведенный
 полосами прямо в панель*
 
-![Режим картинки: часы](photos/image_clock.jpg)
+![Режим картинки: часы](ILI9341_stm32f411_LVGL/photos/image_clock.jpg)
 *Тот же режим с кадром часов: 320×240 RGB565, 153 600 байт за ~0.37 с*
 
-![Визуализация звука](photos/ili9341-audio.jpg)
+![Визуализация звука](ILI9341_stm32f411_LVGL/photos/ili9341-audio.jpg)
 *«Визуализация звука» на экране платы: осциллограф с пиком и спектр внизу*
 
-![Экран хоста](photos/ili9341-host-image.jpg)
+![Экран хоста](ILI9341_stm32f411_LVGL/photos/ili9341-host-image.jpg)
 *«Экран хоста»: на дисплей отправлена картинка с ПК — на ней сам стенд*
 
-![Часы в корпусе](photos/ili9341-clock-new.jpg)
+![Часы в корпусе](ILI9341_stm32f411_LVGL/photos/ili9341-clock-new.jpg)
 *Часы в собранном корпусе: время, дата и день недели*
 
-![Куб в корпусе](photos/ili9341-cube-new.jpg)
+![Куб в корпусе](ILI9341_stm32f411_LVGL/photos/ili9341-cube-new.jpg)
 *3D-куб: 21 FPS по счётчику на экране*
 
 
@@ -108,25 +119,25 @@ FastAPI. Приложение не занимает порт само — оно
 ./3_webui_stop.sh
 ```
 
-![Веб-интерфейс: консоль](photos/webui_console.jpg)
+![Веб-интерфейс: консоль](ILI9341_stm32f411_LVGL/photos/webui_console.jpg)
 *Консоль: состояние связи с задержкой отклика, выбор порта, галочка отправки
 бинарным кадром COBS. В логе видно и отправленное (`→ CMD:calinfo [COBS 00..]`),
 и ответ платы*
 
-![Веб-интерфейс: картинка](photos/webui_image.jpg)
+![Веб-интерфейс: картинка](ILI9341_stm32f411_LVGL/photos/webui_image.jpg)
 *Вкладка «Картинка»: галерея снимков, предпросмотр, отправка кадра на экран
 и плейлист. Замер скорости показывается сразу после отправки*
 
-![Вкладка «Звук»](photos/ili9341-gui-sound.jpg)
+![Вкладка «Звук»](ILI9341_stm32f411_LVGL/photos/ili9341-gui-sound.jpg)
 *«Звук»: микрофон INMP441, усиление ×32, запись и мониторинг, список записей*
 
-![Вкладка «Ассистент»](photos/ili9341-gui-assistant.jpg)
+![Вкладка «Ассистент»](ILI9341_stm32f411_LVGL/photos/ili9341-gui-assistant.jpg)
 *«Ассистент»: распознавание речи на ПК и лог команд — «покажи часы», «включи звук», «открыть окно»*
 
-![Вкладка «Консоль»](photos/ili9341-gui-console.jpg)
+![Вкладка «Консоль»](ILI9341_stm32f411_LVGL/photos/ili9341-gui-console.jpg)
 *«Консоль»: команды, текст на экран платы и живой лог; сверху — задержка связи*
 
-![Вкладка «Команды»](photos/ili9341-gui-commands.jpg)
+![Вкладка «Команды»](ILI9341_stm32f411_LVGL/photos/ili9341-gui-commands.jpg)
 *«Команды»: справочник текстовых команд и бинарных кадров COBS*
 
 
@@ -312,7 +323,7 @@ FastAPI. Приложение не занимает порт само — оно
 | `CMD:miccomb 0\|1` | гребёнка против сетевой наводки 100 Гц (по умолчанию выкл.) |
 
 Подробности, ответы устройства и ловушки — в
-[info/36_uart_protocol.md](info/36_uart_protocol.md).
+[info/36_uart_protocol.md](ILI9341_stm32f411_LVGL/info/36_uart_protocol.md).
 
 ## Интерфейс связи: UART или USB CDC
 
@@ -349,7 +360,7 @@ FastAPI. Приложение не занимает порт само — оно
 USB поднимает `st-util`-совместимый CDC-ACM (`0483:5740`, `/dev/ttyACM0`).
 Энергопотребление: USB OTG FS активен ≈ 10–15 мА, USART1 почти ничего;
 подсветка экрана (20–60 мА) всё равно доминирует. Ток не измерялся —
-оценки по документации, подробности в [info/38_usb_cdc.md](info/38_usb_cdc.md).
+оценки по документации, подробности в [info/38_usb_cdc.md](ILI9341_stm32f411_LVGL/info/38_usb_cdc.md).
 
 Ветка [`uart_only`](https://github.com/bauman-robotics/ILI9341_stm32f411_LVGL/tree/uart_only)
 — та же прошивка без кода CDC, если USB не нужен совсем.
@@ -372,8 +383,8 @@ USB поднимает `st-util`-совместимый CDC-ACM (`0483:5740`, `/
 #define DEMO_TAP_GAP_MS     700   /* пауза между касаниями */
 ```
 
-Тексты сцен — строки `CAP_*` в [ui_demo.c](Core/Src/ui_demo.c). Детали и
-ограничения — в [info/37_autonomous_demo.md](info/37_autonomous_demo.md).
+Тексты сцен — строки `CAP_*` в [ui_demo.c](ILI9341_stm32f411_LVGL/Core/Src/ui_demo.c). Детали и
+ограничения — в [info/37_autonomous_demo.md](ILI9341_stm32f411_LVGL/info/37_autonomous_demo.md).
 
 ## Сборка и прошивка
 
@@ -401,7 +412,7 @@ npx lv_font_conv@1.5.2 --no-compress --bpp 4 --size 18 \
 
 ## Настройки
 
-Основные ручки — в [config.h](Core/Inc/config.h):
+Основные ручки — в [config.h](ILI9341_stm32f411_LVGL/Core/Inc/config.h):
 
 ```c
 #define APP_IFACE           APP_IFACE_CDC  /* UART / CDC / NONE */
@@ -414,7 +425,7 @@ npx lv_font_conv@1.5.2 --no-compress --bpp 4 --size 18 \
 #define DEMO_*_MS           …      /* длительности демо */
 ```
 
-Цвета и шрифт часов — в [config_clock.h](Core/Inc/config_clock.h).
+Цвета и шрифт часов — в [config_clock.h](ILI9341_stm32f411_LVGL/Core/Inc/config_clock.h).
 
 ## Документация
 
@@ -422,22 +433,22 @@ npx lv_font_conv@1.5.2 --no-compress --bpp 4 --size 18 \
 
 | Файл | О чём |
 |---|---|
-| [info/31_perf_spi_dma.md](info/31_perf_spi_dma.md) | откуда 37 мс на кадр, что дали 48 МГц и DMA |
-| [info/32_colors_and_uart.md](info/32_colors_and_uart.md) | почему цвета были неверными (порядок байт) |
-| [info/33_anim_fps.md](info/33_anim_fps.md) | как считали FPS куба и что ускоряло |
-| [info/34_touch_calibration.md](info/34_touch_calibration.md) | калибровка 5×4, борьба с «уезжающим» тачем |
-| [info/35_keyboard_ru.md](info/35_keyboard_ru.md) | кириллица, регистр, автоповтор |
-| [info/36_uart_protocol.md](info/36_uart_protocol.md) | команды, эмуляция касаний, текстовое окно |
-| [info/37_autonomous_demo.md](info/37_autonomous_demo.md) | автономное демо и его ловушки |
-| [info/38_usb_cdc.md](info/38_usb_cdc.md) | USB CDC вместо UART: скорость, энергопотребление, флаг интерфейса |
-| [info/39_resources_free.md](info/39_resources_free.md) | свободные ресурсы по конфигурациям, что ещё можно освободить |
-| [info/40_image_stream.md](info/40_image_stream.md) | режим «Картинка»: COBS, полосы, измеренная скорость |
-| [CHANGELOG.md](CHANGELOG.md) | история изменений по датам |
-| [info/41_optimization_log.md](info/41_optimization_log.md) | журнал оптимизаций: что приняли, что отклонили и почему |
-| [info/42_peer_uart.md](info/42_peer_uart.md) | линк со вторым МК по USART2: флаги, протокол, ресурсы |
-| [info/45_pinout.md](info/45_pinout.md) | Распиновка: микрофон INMP441 и дисплей ILI9341 на Blackpill |
-| [info/44_voice_assistant.md](info/44_voice_assistant.md) | Плата как микрофон для ПК: поток, Vosk, виртуальный вход |
-| [info/43_audio_stream.md](info/43_audio_stream.md) | звук: DMA вдвое больше буфера, колбэки с NULL, непрерывный поток |
+| [info/31_perf_spi_dma.md](ILI9341_stm32f411_LVGL/info/31_perf_spi_dma.md) | откуда 37 мс на кадр, что дали 48 МГц и DMA |
+| [info/32_colors_and_uart.md](ILI9341_stm32f411_LVGL/info/32_colors_and_uart.md) | почему цвета были неверными (порядок байт) |
+| [info/33_anim_fps.md](ILI9341_stm32f411_LVGL/info/33_anim_fps.md) | как считали FPS куба и что ускоряло |
+| [info/34_touch_calibration.md](ILI9341_stm32f411_LVGL/info/34_touch_calibration.md) | калибровка 5×4, борьба с «уезжающим» тачем |
+| [info/35_keyboard_ru.md](ILI9341_stm32f411_LVGL/info/35_keyboard_ru.md) | кириллица, регистр, автоповтор |
+| [info/36_uart_protocol.md](ILI9341_stm32f411_LVGL/info/36_uart_protocol.md) | команды, эмуляция касаний, текстовое окно |
+| [info/37_autonomous_demo.md](ILI9341_stm32f411_LVGL/info/37_autonomous_demo.md) | автономное демо и его ловушки |
+| [info/38_usb_cdc.md](ILI9341_stm32f411_LVGL/info/38_usb_cdc.md) | USB CDC вместо UART: скорость, энергопотребление, флаг интерфейса |
+| [info/39_resources_free.md](ILI9341_stm32f411_LVGL/info/39_resources_free.md) | свободные ресурсы по конфигурациям, что ещё можно освободить |
+| [info/40_image_stream.md](ILI9341_stm32f411_LVGL/info/40_image_stream.md) | режим «Картинка»: COBS, полосы, измеренная скорость |
+| [CHANGELOG.md](ILI9341_stm32f411_LVGL/CHANGELOG.md) | история изменений по датам |
+| [info/41_optimization_log.md](ILI9341_stm32f411_LVGL/info/41_optimization_log.md) | журнал оптимизаций: что приняли, что отклонили и почему |
+| [info/42_peer_uart.md](ILI9341_stm32f411_LVGL/info/42_peer_uart.md) | линк со вторым МК по USART2: флаги, протокол, ресурсы |
+| [info/45_pinout.md](ILI9341_stm32f411_LVGL/info/45_pinout.md) | Распиновка: микрофон INMP441 и дисплей ILI9341 на Blackpill |
+| [info/44_voice_assistant.md](ILI9341_stm32f411_LVGL/info/44_voice_assistant.md) | Плата как микрофон для ПК: поток, Vosk, виртуальный вход |
+| [info/43_audio_stream.md](ILI9341_stm32f411_LVGL/info/43_audio_stream.md) | звук: DMA вдвое больше буфера, колбэки с NULL, непрерывный поток |
 
 Сценарий показа с компьютера — `demo/demo_play.py` в корне проекта
 (проигрывает те же сцены по UART, подписи можно править на лету).
