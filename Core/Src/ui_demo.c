@@ -39,6 +39,7 @@ typedef enum {
     OP_TIME,          /* выставить время и дату сборки прошивки */
     OP_IMG,           /* попросить у ПК следующую картинку из pics_to_demo */
     OP_TTS,           /* попросить ПК произнести фразы для микрофона */
+    OP_AUDIO,         /* попросить ПК подать звук для осциллографа */
 } demo_op_t;
 
 typedef struct {
@@ -76,7 +77,7 @@ typedef struct {
 #define CAP_AUDIO \
     "Визуализация звука\n" \
     "микрофон INMP441 по I2S3: PB3 BCLK, PA15 WS, PB5 SD\n" \
-    "16.7 кГц - 20 кадров/с - тон 613 Гц = 5 периодов"
+    "плата просит ПК подать звук - на экране его форма"
 
 #define CAP_ASR \
     "Ассистент\n" \
@@ -130,10 +131,12 @@ static const demo_step_t demo_steps[] = {
 
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_AUDIO, 0, 0 },
     { DEMO_AUDIO_MS,    OP_MODE,    "audio", 0, 0 },
+    { DEMO_AUDIO_MS,    OP_AUDIO,   NULL, 0, 0 },
 
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_ASR, 0, 0 },
     { DEMO_TAP_GAP_MS,  OP_MODE,    "asr", 0, 0 },
     { DEMO_TTS_MS,      OP_TTS,     NULL, 0, 0 },
+    { DEMO_TAP_GAP_MS,  OP_MODE,    "menu", 0, 0 },   /* выходим из ассистента */
 
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_TEXT, 0, 0 },
     { DEMO_TAP_GAP_MS,  OP_MODE,    "text", 0, 0 },
@@ -300,6 +303,11 @@ static void demo_run_step(const demo_step_t *st)
 
     case OP_TAP:
         lvgl_touch_sim_press(st->x, st->y, 120);
+        break;
+
+    case OP_AUDIO:
+        /* Просим ПК подать звук в динамики — осциллографу будет что показать. */
+        chat_send("[DEMO] audio");
         break;
 
     case OP_TTS:
