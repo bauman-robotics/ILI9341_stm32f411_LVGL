@@ -28,3 +28,7 @@ webui/logs/
 
 # === артефакты сборки прошивки (есть и вложенный .gitignore) ===
 ILI9341_stm32f411_LVGL/build/
+
+# === внутренние заметки и handoff-документы (не для публичного репо) ===
+handoff/
+TOOLS_ON_THIS_MACHINE.md
