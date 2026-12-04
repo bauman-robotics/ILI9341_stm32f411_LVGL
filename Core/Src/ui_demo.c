@@ -172,7 +172,7 @@ static const demo_step_t demo_steps[] = {
 
     /* 8. Эмуляция касаний по «командам» */
     { DEMO_CAPTION_MS,  OP_CAPTION, CAP_UART, 0, 0 },
-    { DEMO_TAP_GAP_MS,  OP_MODE,    "menu", 0, 0 },
+    { DEMO_TAP_GAP_MS,  OP_MODE,    "uart", 0, 0 },
     { DEMO_TAP_GAP_MS,  OP_DOT,     "1", 0, 0 },
     { DEMO_TAP_GAP_MS * 2, OP_TAP,  NULL, 160, 53 },   /* Часы */
     { DEMO_TAP_GAP_MS,  OP_MODE,    "menu", 0, 0 },
@@ -286,13 +286,24 @@ static void demo_run_step(const demo_step_t *st)
         break;
 
     case OP_MODE:
+        /* Смена режима — сообщаем ПК: он играет комментарий к этому режиму
+         * (синхронно со сменой экрана, без опоры на тайминги). */
+        {
+            char b[48];
+            int n = snprintf(b, sizeof(b), "[DEMO] mode=%s\r\n", st->arg);
+            if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+        }
         if      (strcmp(st->arg, "menu") == 0)     ui_show_menu();
+        else if (strcmp(st->arg, "uart") == 0)     ui_show_menu();
         else if (strcmp(st->arg, "clock") == 0)    ui_show_clock();
         else if (strcmp(st->arg, "cube") == 0)     ui_show_cube();
         else if (strcmp(st->arg, "colors") == 0)   ui_show_colors();
         else if (strcmp(st->arg, "keyboard") == 0) ui_show_keyboard();
         else if (strcmp(st->arg, "calib") == 0)    ui_show_touch_calib();
-        else if (strcmp(st->arg, "audio") == 0)    ui_show_audio();
+        else if (strcmp(st->arg, "audio") == 0) {
+            ui_show_audio();
+            ui_audio_set_mode(3);      /* осциллограф + спектр: видно и форму, и тон */
+        }
         else if (strcmp(st->arg, "asr") == 0)      ui_show_asr();
         else if (strcmp(st->arg, "text") == 0)     ui_show_bigtext();
         break;
@@ -340,6 +351,7 @@ static void demo_execute_next(void)
 {
     if (demo_idx >= DEMO_STEPS) {
         demo_log("done");
+        chat_send("[DEMO] mode=final");
         demo_running = 0;
         ui_demo_stop();
         demo_busy = 1;          /* финальный переход в меню не должен
