@@ -153,9 +153,10 @@
 #endif
 
 /* Шрифт окна «Экран хоста»: 0 — 14 px (cyr14), 1 — 18 px (menu18, как меню).
+ * По умолчанию 18 px — крупнее и читается лучше.
  * На ходу переключается командой CMD:textfont 0|1. */
 #ifndef HOST_TEXT_FONT
-#define HOST_TEXT_FONT     0
+#define HOST_TEXT_FONT     1
 #endif
 
 #ifndef AUDIO_VIZ_MODE
