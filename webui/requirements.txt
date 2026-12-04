@@ -1,0 +1,7 @@
+# веб-интерфейс платы (FastAPI + uvicorn)
+fastapi==0.165.0
+uvicorn[standard]==0.55.0
+python-multipart
+pillow
+pyserial
+httpx

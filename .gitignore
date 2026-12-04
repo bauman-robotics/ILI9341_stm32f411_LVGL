@@ -1,48 +1,30 @@
-# Build artifacts
-build/
-*.o
-*.d
-*.lst
-*.map
-*.elf
-*.bin
-*.hex
-*.a
+# === окружение и кэш ===
+.venv/
+__pycache__/
+*.py[co]
+.pytest_cache/
 
-Drivers/
-/Drivers
+# === секреты ===
+tts/.secrets/
+.secrets/
+*.env
+!*.env.example
 
-lvgl/
+# === данные: модели, записи, видео, кадры (сотни МБ) ===
+data/models/
+data/video/
+data/tmp/
+data/mic/
+data/camera/
+data/logic/
+data/pw-browsers/
+.tmp/
 
-# STM32CubeIDE
-*.launch
-*.cproject
-*.project
-
-# VSCode
-#.vscode/settings.json
-#.vscode/launch.json
-
-# Temporary files
-*.tmp
-*.swp
-*.bak
-*~
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Logs
+# === логи и отладочные дампы ===
+supervisor/logs/
+supervisor/data/
+webui/logs/
 *.log
 
-# LVGL cache
-_lv_cache_*
-
-# STM32CubeMX backup
-*_backup.ioc
-
-
-examples/
-
-temp_projects/
+# === артефакты сборки прошивки (есть и вложенный .gitignore) ===
+ILI9341_stm32f411_LVGL/build/
