@@ -193,6 +193,7 @@ static lv_timer_t *demo_timer;
 static uint32_t    demo_idx;      /* индекс следующего шага */
 static uint32_t    demo_ts;       /* когда выполнен предыдущий шаг */
 static int         demo_running;
+static int         demo_paused;   /* 1 — сценарий заморожен (пауза) */
 static int         demo_busy;     /* 1 — демо само переключает экран */
 
 static void demo_log(const char *what)
@@ -220,8 +221,27 @@ void ui_demo_stop(void)
         demo_timer = NULL;
     }
     demo_running = 0;
+    demo_paused = 0;
     demo_busy = 0;
     ui_touch_vis_enable(0);
+}
+
+/* Пауза: сдвигаем отметку времени на каждом такте, чтобы шаг не «дозрел».
+ * Продолжение — просто снять флаг: текущая сцена доиграет свой wait_ms. */
+void ui_demo_pause(int on)
+{
+    if (!demo_running) return;
+    demo_paused = on ? 1 : 0;
+    demo_ts = HAL_GetTick();
+    demo_log(demo_paused ? "pause" : "resume");
+}
+
+int ui_demo_paused(void) { return demo_paused; }
+
+/* Начать сценарий заново: сброс на первый шаг. */
+void ui_demo_restart(void)
+{
+    ui_demo_start();
 }
 
 /* Время сборки: в автономном режиме других часов у платы нет (RTC не
@@ -326,6 +346,11 @@ static void demo_tick_cb(lv_timer_t *t)
     (void)t;
     if (!demo_running) return;
 
+    if (demo_paused) {
+        demo_ts = HAL_GetTick();   /* шаг не дозревает, пока пауза */
+        return;
+    }
+
     /* Выход по касанию пальцем: проверяем реальный тач, не эмуляцию. */
     if (HAL_GPIO_ReadPin(T_IRQ_GPIO_Port, T_IRQ_Pin) == GPIO_PIN_RESET) {
         demo_log("exit by touch");
@@ -344,6 +369,7 @@ static void demo_tick_cb(lv_timer_t *t)
 void ui_demo_start(void)
 {
     ui_demo_stop();
+    demo_paused = 0;
     demo_idx = 0;
     demo_ts = HAL_GetTick();
     demo_running = 1;

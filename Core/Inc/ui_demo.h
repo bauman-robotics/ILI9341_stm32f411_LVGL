@@ -12,6 +12,9 @@ extern "C" {
 
 void ui_demo_start(void);
 void ui_demo_stop(void);
+void ui_demo_pause(int on);   /* 1 — пауза, 0 — продолжить */
+int  ui_demo_paused(void);
+void ui_demo_restart(void);   /* начать с первого шага */
 int  ui_demo_active(void);
 int  ui_demo_busy(void);   /* 1 — демо само переключает экран */
 

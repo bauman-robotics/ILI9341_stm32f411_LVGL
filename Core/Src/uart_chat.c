@@ -300,6 +300,17 @@ static void handle_cmd(const char *cmd)
         ui_perf_report();
         return;
     }
+    if (strcmp(cmd, "demopause") == 0 || strncmp(cmd, "demopause ", 10) == 0) {
+        int on = (cmd[9] == '\0') ? 1 : atoi(cmd + 10);
+        ui_demo_pause(on);
+        chat_send(on ? "[CMD] демо на паузе" : "[CMD] демо продолжено");
+        return;
+    }
+    if (strcmp(cmd, "demorestart") == 0) {
+        ui_demo_restart();
+        chat_send("[CMD] демо заново");
+        return;
+    }
     if (strncmp(cmd, "textfont", 8) == 0) {
         ui_host_set_font(atoi(cmd + 8));
         char b[64];
