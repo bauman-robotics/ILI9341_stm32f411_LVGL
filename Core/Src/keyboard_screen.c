@@ -261,10 +261,39 @@ static void ta_event_cb(lv_event_t *e)
     }
 }
 
+#if KEYBOARD_DARK
+/* Палитра меню/часов для тёмного варианта клавиатуры. */
+#define KB_BG      lv_color_black()
+#define KB_CARD    lv_color_make(6, 16, 6)
+#define KB_BORDER  lv_color_make(42, 96, 45)
+#define KB_TEXT    lv_color_make(0, 255, 102)
+
+/* Клавиши клавиатуры раскрашивает тема, поэтому цвет ставим каждой кнопке
+ * явно — иначе на чёрном фоне остаются светло-серые клавиши. */
+static void kb_paint_dark(lv_obj_t *kb)
+{
+    uint32_t n = lv_obj_get_child_count(kb);
+    for (uint32_t i = 0; i < n; i++) {
+        lv_obj_t *b = lv_obj_get_child(kb, i);
+        if (b == NULL) continue;
+        lv_obj_set_style_bg_color(b, KB_CARD, 0);
+        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(b, 1, 0);
+        lv_obj_set_style_border_color(b, KB_BORDER, 0);
+        lv_obj_set_style_text_color(b, KB_TEXT, 0);
+        lv_obj_set_style_bg_color(b, KB_BORDER, LV_STATE_PRESSED);
+    }
+}
+#endif /* KEYBOARD_DARK */
+
 void create_keyboard_screen(void)
 {
     lv_obj_t *scr = lv_screen_active();
+#if KEYBOARD_DARK
+    lv_obj_set_style_bg_color(scr, KB_BG, 0);
+#else
     lv_obj_set_style_bg_color(scr, lv_color_white(), 0);
+#endif
 
     memcpy(&cyr_font, &lv_font_cyr14, sizeof(cyr_font));
     cyr_font.fallback = &lv_font_montserrat_14;
@@ -280,6 +309,11 @@ void create_keyboard_screen(void)
 
     lv_obj_add_event_cb(kb, kb_special_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_set_style_text_font(kb, &cyr_font, 0);
+#if KEYBOARD_DARK
+    lv_obj_set_style_bg_color(kb, KB_BG, 0);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, 0);
+    kb_paint_dark(kb);
+#endif
 
     lv_obj_t *ta = lv_textarea_create(scr);
     lv_obj_align(ta, LV_ALIGN_TOP_LEFT, 10, 10);
@@ -288,6 +322,13 @@ void create_keyboard_screen(void)
     lv_textarea_set_placeholder_text(ta, "набрать");
     lv_obj_set_size(ta, 150, 100);
     lv_obj_set_style_text_font(ta, &cyr_font, 0);
+#if KEYBOARD_DARK
+    lv_obj_set_style_bg_color(ta, KB_CARD, 0);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(ta, KB_TEXT, 0);
+    lv_obj_set_style_border_color(ta, KB_BORDER, 0);
+    lv_obj_set_style_border_width(ta, 1, 0);
+#endif
     ta_left = ta;
 
     ta = lv_textarea_create(scr);
@@ -297,6 +338,13 @@ void create_keyboard_screen(void)
     lv_obj_set_size(ta, 150, 100);
     lv_obj_set_style_text_font(ta, &cyr_font, 0);
     lv_textarea_set_placeholder_text(ta, "ответ");
+#if KEYBOARD_DARK
+    lv_obj_set_style_bg_color(ta, KB_CARD, 0);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(ta, KB_TEXT, 0);
+    lv_obj_set_style_border_color(ta, KB_BORDER, 0);
+    lv_obj_set_style_border_width(ta, 1, 0);
+#endif
     ta_right = ta;
     chat_set_sink(ta_right);      /* сюда попадают строки, принятые по UART */
 

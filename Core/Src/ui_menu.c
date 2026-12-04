@@ -489,9 +489,14 @@ void ui_show_bigtext(void)
     ui_log("BIGTEXT");
 
     lv_obj_t *scr = lv_screen_active();
-    /* та же палитра, что у клавиатуры: белый фон, чёрный текст */
+#if HOST_TEXT_DARK
+    /* Тёмный вариант в палитре меню/часов: чёрный фон, зелёный текст. */
+    lv_obj_set_style_bg_color(scr, UI_BG, 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+#else
     lv_obj_set_style_bg_color(scr, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+#endif
 
     lv_obj_t *ta = lv_textarea_create(scr);
     lv_obj_set_pos(ta, 0, 0);
@@ -501,10 +506,19 @@ void ui_show_bigtext(void)
      * 44 символа, и текст вида «ДЕМОНСТРАЦИЯ» превращался в квадраты. */
     menu_fonts_init();
     lv_obj_set_style_text_font(ta, &menu_font_small, 0);
+#if HOST_TEXT_DARK
+    lv_obj_set_style_bg_color(ta, UI_BG, 0);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(ta, UI_TEXT, 0);
+    lv_obj_set_style_border_width(ta, 0, 0);
+    lv_obj_set_style_bg_color(ta, UI_CARD, LV_PART_CURSOR);
+    lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, LV_PART_CURSOR);
+#else
     lv_obj_set_style_bg_color(ta, lv_color_white(), 0);
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);
     lv_obj_set_style_text_color(ta, lv_color_black(), 0);
     lv_obj_set_style_border_width(ta, 0, 0);
+#endif
 
     chat_set_sink(ta);                       /* UART-текст идёт сюда */
 

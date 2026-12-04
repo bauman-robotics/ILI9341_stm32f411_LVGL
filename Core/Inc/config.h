@@ -143,6 +143,15 @@
  *       главный цикл, и при стриме на ПК поток микрофона падает
  *       (25 кадров/с -> 6 половин/с из 261, замерено)
  * В духе Winamp: Oscilloscope / Spectrum Analyzer. */
+/* Оформление экранов (0 — как раньше, светлое; 1 — тёмное в стиле меню/часов:
+ * чёрный фон, зелёный текст). */
+#ifndef HOST_TEXT_DARK
+#define HOST_TEXT_DARK     1     /* «Экран хоста» / большое текстовое окно */
+#endif
+#ifndef KEYBOARD_DARK
+#define KEYBOARD_DARK      1     /* «Клавиатура» */
+#endif
+
 #ifndef AUDIO_VIZ_MODE
 #define AUDIO_VIZ_MODE     0
 #endif
