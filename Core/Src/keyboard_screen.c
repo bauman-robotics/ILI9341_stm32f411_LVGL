@@ -268,21 +268,25 @@ static void ta_event_cb(lv_event_t *e)
 #define KB_BORDER  lv_color_make(42, 96, 45)
 #define KB_TEXT    lv_color_make(0, 255, 102)
 
-/* Клавиши клавиатуры раскрашивает тема, поэтому цвет ставим каждой кнопке
- * явно — иначе на чёрном фоне остаются светло-серые клавиши. */
+/* lv_keyboard — это button matrix: клавиши рисует он сам, дочерних кнопок
+ * у него нет. Поэтому красим через LV_PART_ITEMS (каждая клавиша). */
 static void kb_paint_dark(lv_obj_t *kb)
 {
-    uint32_t n = lv_obj_get_child_count(kb);
-    for (uint32_t i = 0; i < n; i++) {
-        lv_obj_t *b = lv_obj_get_child(kb, i);
-        if (b == NULL) continue;
-        lv_obj_set_style_bg_color(b, KB_CARD, 0);
-        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(b, 1, 0);
-        lv_obj_set_style_border_color(b, KB_BORDER, 0);
-        lv_obj_set_style_text_color(b, KB_TEXT, 0);
-        lv_obj_set_style_bg_color(b, KB_BORDER, LV_STATE_PRESSED);
-    }
+    /* фон самой матрицы */
+    lv_obj_set_style_bg_color(kb, KB_BG, 0);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, 0);
+
+    /* клавиши: тёмный фон, зелёные символы, тонкая зелёная рамка */
+    lv_obj_set_style_bg_color(kb, KB_CARD, LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, KB_TEXT, LV_PART_ITEMS);
+    lv_obj_set_style_border_color(kb, KB_BORDER, LV_PART_ITEMS);
+    lv_obj_set_style_border_width(kb, 1, LV_PART_ITEMS);
+    lv_obj_set_style_radius(kb, 4, LV_PART_ITEMS);
+
+    /* нажатая клавиша — тем же зелёным, что рамки меню */
+    lv_obj_set_style_bg_color(kb, KB_BORDER, LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_COVER, LV_PART_ITEMS | LV_STATE_PRESSED);
 }
 #endif /* KEYBOARD_DARK */
 
