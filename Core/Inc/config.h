@@ -152,6 +152,12 @@
 #define KEYBOARD_DARK      1     /* «Клавиатура» */
 #endif
 
+/* Шрифт окна «Экран хоста»: 0 — 14 px (cyr14), 1 — 18 px (menu18, как меню).
+ * На ходу переключается командой CMD:textfont 0|1. */
+#ifndef HOST_TEXT_FONT
+#define HOST_TEXT_FONT     0
+#endif
+
 #ifndef AUDIO_VIZ_MODE
 #define AUDIO_VIZ_MODE     0
 #endif

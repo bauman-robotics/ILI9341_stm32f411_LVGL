@@ -483,6 +483,28 @@ static void bigtext_exit_cb(lv_event_t *e)
     ui_show_menu();
 }
 
+/* Окно «Экран хоста» и его шрифт: 0 — 14 px, 1 — 18 px (как в меню).
+ * CMD:textfont N переключает на ходу, HOST_TEXT_FONT — значение по умолчанию. */
+static lv_obj_t *host_ta;
+static int host_font_idx = HOST_TEXT_FONT;
+
+static const lv_font_t *host_font(int idx)
+{
+    menu_fonts_init();
+    return (idx == 1) ? &menu_font : &menu_font_small;
+}
+
+void ui_host_set_font(int idx)
+{
+    host_font_idx = (idx == 1) ? 1 : 0;
+    if (host_ta != NULL) {
+        lv_obj_set_style_text_font(host_ta, host_font(host_font_idx), 0);
+        lv_obj_invalidate(host_ta);
+    }
+}
+
+int ui_host_get_font(void) { return host_font_idx; }
+
 void ui_show_bigtext(void)
 {
     ui_reset_screen();
@@ -505,7 +527,8 @@ void ui_show_bigtext(void)
     /* ВАЖНО: полный кириллический шрифт, а не сабсет меню — в нём только
      * 44 символа, и текст вида «ДЕМОНСТРАЦИЯ» превращался в квадраты. */
     menu_fonts_init();
-    lv_obj_set_style_text_font(ta, &menu_font_small, 0);
+    lv_obj_set_style_text_font(ta, host_font(host_font_idx), 0);
+    host_ta = ta;                       /* для смены шрифта на ходу */
 #if HOST_TEXT_DARK
     lv_obj_set_style_bg_color(ta, UI_BG, 0);
     lv_obj_set_style_bg_opa(ta, LV_OPA_COVER, 0);

@@ -27,6 +27,10 @@ void ui_show_calib_menu(void);
 void ui_show_touch_test(void);
 void ui_show_bigtext(void);
 void ui_show_asr(void);   /* распознанный текст: тёмный фон, зелёные буквы */
+
+/* Шрифт окна «Экран хоста»: 0 — 14 px, 1 — 18 px (как в меню). */
+void ui_host_set_font(int idx);
+int  ui_host_get_font(void);
 void ui_show_colors(void);
 
 /* Общие помощники для экранов в отдельных файлах: очистить экран и добавить

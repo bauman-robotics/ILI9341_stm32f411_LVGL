@@ -300,6 +300,14 @@ static void handle_cmd(const char *cmd)
         ui_perf_report();
         return;
     }
+    if (strncmp(cmd, "textfont", 8) == 0) {
+        ui_host_set_font(atoi(cmd + 8));
+        char b[64];
+        int n = snprintf(b, sizeof(b), "[CMD] шрифт экрана: %d px\r\n",
+                         ui_host_get_font() ? 18 : 14);
+        if (n > 0) chat_send_raw((const uint8_t *)b, (uint32_t)n);
+        return;
+    }
     if (strncmp(cmd, "led", 3) == 0) {
         MIC_LedTest(atoi(cmd + 3));
         return;
