@@ -334,7 +334,11 @@ class UartTap(threading.Thread):
             self.error = ""
             try:
                 while not self._stop:
-                    chunk = ser.read(4096)
+                    # 1024, а не 4096: при потоке 67 КБ/с пачка 4096 — это 61 мс,
+                    # и клиент, опрашивающий раз в 20 мс, видит 65% пустых
+                    # ответов (а клиенты, компенсирующие это тишиной, пишут
+                    # файл длиннее реального). 1024 — это ~15 мс.
+                    chunk = ser.read(1024)
                     if not chunk:
                         continue
                     with self.lock:
