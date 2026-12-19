@@ -63,7 +63,7 @@ _MIC_LINE = re.compile(r"^M((?:[0-9A-Fa-f]{4})+)$")
 MIC_FS = 16740
 
 SUP = os.environ.get("STM32_SUP_URL", "http://127.0.0.1:8095")
-# супервизор с доступом к железу; для двух экземпляров — http://127.0.0.1:8096
+# общий супервизор проекта 42; отдельного STM32-супервизора больше нет
 _MAYBE_CLOSE_UNTIL = 0.0               # окно платы закрывается по сигналу supervisor
 BAUD = 512000
 
@@ -1085,13 +1085,14 @@ async def api_config_set(body: CfgBody) -> dict:
 
 @app.post("/api/build")
 async def api_build() -> dict:
-    return await sup("POST", "/api/build", {}, timeout=600)
+    return await sup("POST", "/api/build", {"board": "stm32"}, timeout=600)
 
 
 @app.post("/api/flash")
 async def api_flash() -> dict:
     return await sup("POST", "/api/flash",
-                     {"build": True, "verify": True, "reset": True}, timeout=600)
+                     {"build": True, "verify": True, "reset": True,
+                      "board": "stm32"}, timeout=600)
 
 
 @app.post("/api/reset")
