@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import re
 import shutil
 import time
@@ -61,7 +62,8 @@ _MIC_LINE = re.compile(r"^M((?:[0-9A-Fa-f]{4})+)$")
 # 38.4), поэтому WS = 16 740 Гц. Записать WAV как 16 кГц — тон 1 кГц уедет.
 MIC_FS = 16740
 
-SUP = "http://127.0.0.1:8095"          # супервизор с доступом к железу
+SUP = os.environ.get("STM32_SUP_URL", "http://127.0.0.1:8095")
+# супервизор с доступом к железу; для двух экземпляров — http://127.0.0.1:8096
 BAUD = 512000
 
 app = FastAPI(title="ILI9341 STM32F411 — веб-интерфейс")
@@ -82,7 +84,7 @@ async def sup(method: str, path: str, payload: dict | None = None,
         async with httpx.AsyncClient(timeout=timeout) as cl:
             r = await cl.request(method, url, json=payload)
     except httpx.ConnectError:
-        raise HTTPException(503, "супервизор не запущен (127.0.0.1:8095)")
+        raise HTTPException(503, f"супервизор не запущен ({SUP})")
     except httpx.TimeoutException:
         raise HTTPException(504, f"супервизор не ответил за {timeout:.0f} с")
     try:
